@@ -19,7 +19,7 @@ Read this file for any of these modules before processing or interpreting result
 
 ## Response style — TRPL
 
-- **TRPL:** same three-block shape; data block = curve points / time range / unit + fit model; interpretation gives the time constants, amplitude shares and R²/fit quality, then what the dominant component implies.
+- **TRPL:** default reply order follows `references/reply-contract.md` (delivery line → data → interpretation); data section = curve points / time range / unit + fit model; interpretation gives the time constants, amplitude shares and R²/fit quality, then what the dominant component implies.
 
 ### XRD phase candidates
 
@@ -27,7 +27,7 @@ Read this file for any of these modules before processing or interpreting result
 - From the measured 2θ peak positions (and the radiation/wavelength when recorded), use your crystallography knowledge to give the likely phase and its Miller indices: name the supporting peaks and positions (e.g. 43.32° → (113)), and mention expected peaks that are missing within the measured range when they matter.
 - Reserve reference-spectrum match wording for a comparison actually performed against an applicable local or public reference pattern (compatible radiation/conditions, traceable source): give the supporting peaks, the actual reference and its source, and any unexplained peaks. Search queries for public reference sources may contain only technique names, compound/phase names and public reference terms — never measured peak lists, spectra, sample names, file names, paths or other user data. The comparison itself is done locally.
 - When the evidence rests on a single peak or overlapping peaks, name the plausible phases/classes supported by those peaks in natural wording (e.g. 与…相符 / 更接近…), never calling it a reference-spectrum match without an actual comparison.
-- Do not force an assignment for weak or unindexed peaks, and do not infer phase content or abundance from peak height alone; do not append unsolicited caveats or next steps.
+- Do not force an assignment for weak or unindexed peaks, and do not infer phase content or abundance from peak height alone. Keep the reply concise rather than padding it with unsolicited caveats or next steps; when the user asks about limitations or what is still needed, answer fully (see `references/reply-contract.md`).
 
 ### Fingerprint-spectrum candidates (Raman and FTIR)
 

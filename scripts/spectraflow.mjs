@@ -4932,9 +4932,65 @@ function assertRamanRange(x, range, bounds) {
   }
 }
 function ramanPreviewPeakPositions(preview) {
+  if (preview.rawAxis) return [];
   const netY = preview.x.map((_, index) => preview.processedY[index] - (preview.baseline?.[index] ?? 0));
   return automaticRamanAnnotations(preview.x, netY).map((mark) => Math.round(mark.x * 100) / 100);
 }
+function ramanRawAxisNotice(rawAxis) {
+  return rawAxis.needsLaser ? "\u6A2A\u5750\u6807\u5355\u4F4D\u6216\u6FC0\u5149\u6CE2\u957F\u5F85\u786E\u8BA4\uFF0C\u6309\u539F\u5750\u6807\u9884\u89C8\u3002" : "\u6A2A\u5750\u6807\u5355\u4F4D\u5F85\u786E\u8BA4\uFF0C\u6309\u539F\u5750\u6807\u9884\u89C8\u3002";
+}
+function buildRamanRawAxisPreview(spectrumData, rawAxis, name, sourceFile, format, notes, range) {
+  let x = spectrumData.xAxis.slice();
+  let y = spectrumData.yAxis.slice();
+  const orderingNotes = [];
+  if (x.length > 1 && x[0] > x[x.length - 1]) {
+    x.reverse();
+    y.reverse();
+    orderingNotes.push("\u5DF2\u6309\u6A2A\u5750\u6807\u5347\u5E8F\u6392\u5217\uFF1B\u539F\u59CB\u884C\u672A\u6539\u52A8\u3002");
+  }
+  const xLabel = rawAxis.label;
+  const yLabel = spectrumData.yLabel || "Intensity";
+  const previewNotes = [
+    ramanRawAxisNotice(rawAxis),
+    ...range ? ["\u539F\u5750\u6807\u9884\u89C8\u6682\u672A\u5E94\u7528\u663E\u793A\u8303\u56F4\u3002"] : [],
+    ...orderingNotes,
+    ...notes
+  ];
+  const count = x.length;
+  const initialRange = [x[0], x[x.length - 1]];
+  const preview = {
+    kind: "raman",
+    name,
+    sourceFile,
+    rawAxis: true,
+    x,
+    rawY: y,
+    processedY: y.slice(),
+    repaired: 0,
+    baseline: new Array(count).fill(0),
+    baselineSettings: defaultRamanBaselineSettings(count),
+    initialRange,
+    xLabel,
+    yLabel,
+    format,
+    notes: previewNotes
+  };
+  const summary = {
+    kind: "raman",
+    points: count,
+    xLabel,
+    signalLabel: yLabel,
+    viewRange: initialRange,
+    repairedSamples: 0,
+    baselineCorrected: false,
+    peakCount: 0,
+    peakPositions: [],
+    format,
+    warnings: previewNotes
+  };
+  return { preview, summary };
+}
+var RAMAN_MIXED_AXIS_NOTE = "\u540C\u4E00\u6279\u4E2D\u6DF7\u6709\u539F\u5750\u6807\u8C31\u4E0E\u5DF2\u6362\u7B97\u62C9\u66FC\u4F4D\u79FB\u8C31\uFF0C\u6A2A\u5750\u6807\u5355\u4F4D\u53EF\u80FD\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u5206\u522B\u6838\u5BF9\u540E\u4F7F\u7528\u3002";
 function buildRamanPreview(xInput, yInput, name, sourceFile, xLabel, yLabel, range, format, notes) {
   let x = xInput.slice();
   let y = yInput.slice();
@@ -5013,7 +5069,7 @@ async function prepareRamanFile(file, options = {}) {
     if (vendor.unsupportedGraphCount) notes.push(`\u6587\u4EF6\u4E2D\u6709 ${vendor.unsupportedGraphCount} \u4E2A\u672A\u652F\u6301\u7684\u56FE\u5F62\u5DF2\u8DF3\u8FC7\u3002`);
     if (rawAxis) {
       const warnings = [
-        rawAxis.needsLaser ? "\u6A2A\u5750\u6807\u5355\u4F4D\u6216\u6FC0\u5149\u6CE2\u957F\u5F85\u786E\u8BA4\uFF0C\u6309\u539F\u5750\u6807\u9884\u89C8\u3002" : "\u6A2A\u5750\u6807\u5355\u4F4D\u5F85\u786E\u8BA4\uFF0C\u6309\u539F\u5750\u6807\u9884\u89C8\u3002",
+        ramanRawAxisNotice(rawAxis),
         ...options.range ? ["\u539F\u5750\u6807\u9884\u89C8\u6682\u672A\u5E94\u7528\u663E\u793A\u8303\u56F4\u3002"] : [],
         ...notes
       ];
@@ -5093,15 +5149,20 @@ async function prepareRamanFileAll(file, options = {}) {
   for (let index = 0; index < vendor.spectra.length; index += 1) {
     const spectrum = vendor.spectra[index];
     const { spectrumData, rawAxis } = spectrum;
-    if (rawAxis) {
-      throw new Error(`${file.name}\uFF1A\u7B2C ${index + 1} \u6761\u5149\u8C31\u7684${rawAxis.needsLaser ? "\u6A2A\u5750\u6807\u5355\u4F4D\u6216\u6FC0\u5149\u6CE2\u957F" : "\u6A2A\u5750\u6807\u5355\u4F4D"}\u5F85\u786E\u8BA4\uFF0C\u65E0\u6CD5\u6279\u91CF\u9884\u89C8\uFF1B\u8BF7\u5148\u786E\u8BA4 --axis-unit${rawAxis.needsLaser ? " / --laser-nm" : ""}\u3002`);
-    }
     const multiple = vendor.spectra.length > 1;
     const displayName = multiple ? `${file.name} \xB7 ${spectrum.caption}` : file.name;
     const notes = [...vendor.notes ?? []];
     if (multiple) notes.push(`\u6587\u4EF6\u5305\u542B ${vendor.spectra.length} \u6761\u5149\u8C31\uFF0C\u5DF2\u5168\u90E8\u8F7D\u5165\u3002`);
     if (vendor.unsupportedGraphCount) notes.push(`\u6587\u4EF6\u4E2D\u6709 ${vendor.unsupportedGraphCount} \u4E2A\u672A\u652F\u6301\u7684\u56FE\u5F62\u5DF2\u8DF3\u8FC7\u3002`);
-    const { preview } = buildRamanPreview(
+    const { preview } = rawAxis ? buildRamanRawAxisPreview(
+      spectrumData,
+      rawAxis,
+      displayName,
+      spectrumData.fileName || file.name,
+      vendor.format,
+      notes,
+      options.range ?? null
+    ) : buildRamanPreview(
       spectrumData.xAxis,
       spectrumData.yAxis,
       displayName,
@@ -5114,6 +5175,14 @@ async function prepareRamanFileAll(file, options = {}) {
     );
     previews.push(preview);
     warnings.push(...preview.notes);
+  }
+  const hasRawAxis = previews.some((preview) => preview.rawAxis);
+  const hasConvertedAxis = previews.some((preview) => !preview.rawAxis);
+  if (hasRawAxis && hasConvertedAxis) {
+    for (const preview of previews) {
+      if (!preview.notes.includes(RAMAN_MIXED_AXIS_NOTE)) preview.notes.push(RAMAN_MIXED_AXIS_NOTE);
+    }
+    warnings.push(RAMAN_MIXED_AXIS_NOTE);
   }
   return { previews, warnings };
 }
@@ -6165,7 +6234,7 @@ function prepareGeneric1D(name, content) {
     x.push(px);
     y.push(py);
   }
-  if (x.length < 20) throw new Error(`${name}\uFF1A\u65E0\u6CD5\u4F5C\u4E3A\u6570\u503C\u4E00\u7EF4\u8C31\u8BFB\u53D6\uFF08\u6709\u6548\u6570\u503C\u70B9\u4E0D\u8DB3 20 \u4E2A\uFF09\u3002`);
+  if (x.length < 5) throw new Error(`${name}\uFF1A\u65E0\u6CD5\u4F5C\u4E3A\u6570\u503C\u4E00\u7EF4\u8C31\u8BFB\u53D6\uFF08\u6709\u6548\u6570\u503C\u70B9\u4E0D\u8DB3 5 \u4E2A\uFF09\u3002`);
   const labels = headerLabels ?? { x: "X", y: "Y" };
   let xMin = Infinity, xMax = -Infinity, yMin = Infinity, yMax = -Infinity;
   for (let i = 0; i < x.length; i += 1) {
@@ -11026,11 +11095,11 @@ var MODULE_CAPABILITIES = Object.freeze({
   tas: Object.freeze({
     label: "TAS\uFF08\u77AC\u6001\u5438\u6536\uFF0C\u4E8C\u7EF4\u6CE2\u957F-\u65F6\u95F4\u77E9\u9635\uFF09",
     tableName: "TAS (`tas`)",
-    shortNote: "wavelength \xD7 time matrix CSV/TSV/TXT (binary UFS via local decode); heatmap + transient spectrum + kinetics",
+    shortNote: "wavelength \xD7 time matrix CSV/TSV/TXT and Surface Xplorer Version2 UFS binary; heatmap + transient spectrum + kinetics",
     workbench: true,
     singleHtml: true,
     workbenchNote: "UFS (Surface Xplorer Version2) and wavelength \xD7 time matrix CSV/TXT; global fit in the same workbench",
-    singleHtmlNote: "wavelength \xD7 time matrix CSV/TSV/TXT; binary UFS use a locally decoded text matrix if available",
+    singleHtmlNote: "wavelength \xD7 time matrix CSV/TSV/TXT and Surface Xplorer Version2 UFS binary (Wavelength nm / Time / dA-DA); heatmap + transient spectrum + kinetics",
     workbenchMaxFiles: 1
   }),
   ftir: Object.freeze({
@@ -11056,7 +11125,7 @@ var MODULE_CAPABILITIES = Object.freeze({
   xrd: Object.freeze({
     label: "XRD\uFF08X\u5C04\u7EBF\u884D\u5C04\uFF09",
     tableName: "XRD (`xrd`)",
-    shortNote: "RASX/RAW/RAS/JADE/CSV/TXT; multi-spectrum; phase identification disabled",
+    shortNote: "RASX and unambiguous 2\u03B8 CSV/TSV/TXT; multi-spectrum; phase identification disabled",
     workbench: true,
     singleHtml: true,
     workbenchNote: "RASX/RAW/RAS/JADE/CSV/TXT (phase identification disabled)",
@@ -12182,6 +12251,83 @@ function inspectUfsImportability(bytes, inspection) {
     };
   }
 }
+function decodeUfsMatrix(bytes) {
+  const header = inspectUfsBytes(bytes);
+  if (!header.valid) return { ok: false, error: header.error ?? "UFS \u5934\u90E8\u7ED3\u6784\u6821\u9A8C\u5931\u8D25\u3002" };
+  try {
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    let offset = 0;
+    const uint32 = () => {
+      if (offset + 4 > view.byteLength) throw new Error("UFS \u6587\u4EF6\u4E0D\u5B8C\u6574\u6216\u957F\u5EA6\u5F02\u5E38\uFF0C\u8BF7\u68C0\u67E5\u6587\u4EF6\u662F\u5426\u5B8C\u6574\u5BFC\u51FA\u3002");
+      const value = view.getUint32(offset, false);
+      offset += 4;
+      return value;
+    };
+    const string = () => {
+      const length = uint32();
+      if (length > 1024 * 1024 || offset + length > view.byteLength) throw new Error("UFS \u6587\u672C\u5B57\u6BB5\u5F02\u5E38\u6216\u6587\u4EF6\u4E0D\u5B8C\u6574\u3002");
+      const value = new TextDecoder().decode(new Uint8Array(bytes.buffer, bytes.byteOffset + offset, length));
+      offset += length;
+      return value;
+    };
+    const version = string();
+    if (version !== "Version2") throw new Error("\u6682\u4E0D\u652F\u6301\u6B64 UFS \u7248\u672C\uFF0C\u8BF7\u5BFC\u51FA\u4E3A TAS CSV \u540E\u52A0\u8F7D\u3002");
+    if (string() !== "Wavelength" || string() !== "nm") throw new Error("UFS \u6CE2\u957F\u8F74\u6216\u5355\u4F4D\u4E0D\u53D7\u652F\u6301\uFF1B\u5F53\u524D\u8981\u6C42 Wavelength / nm\u3002");
+    const wavelengthCount = uint32();
+    if (wavelengthCount < 11 || offset + wavelengthCount * 8 > view.byteLength) throw new Error("UFS \u6CE2\u957F\u8F74\u6570\u636E\u5F02\u5E38\u6216\u6587\u4EF6\u4E0D\u5B8C\u6574\u3002");
+    const wavelengthAxis = [];
+    for (let i = 0; i < wavelengthCount; i += 1) wavelengthAxis.push(view.getFloat64(offset + i * 8, false));
+    offset += wavelengthCount * 8;
+    if (string() !== "Time") throw new Error("UFS \u65F6\u95F4\u8F74\u6807\u7B7E\u5F02\u5E38\uFF0C\u8981\u6C42 Time\u3002");
+    const timeUnit = string();
+    if (!Object.prototype.hasOwnProperty.call(UFS_TIME_TO_PS, timeUnit)) throw new Error("UFS \u65F6\u95F4\u5355\u4F4D\u4E0D\u53D7\u652F\u6301\uFF0C\u4E0D\u80FD\u53EF\u9760\u6362\u7B97\u4E3A ps\u3002");
+    const timeToPs = UFS_TIME_TO_PS[timeUnit];
+    const timeCount = uint32();
+    if (timeCount < 10 || offset + timeCount * 8 > view.byteLength) throw new Error("UFS \u65F6\u95F4\u8F74\u6570\u636E\u5F02\u5E38\u6216\u6587\u4EF6\u4E0D\u5B8C\u6574\u3002");
+    const timeAxisPs = [];
+    for (let i = 0; i < timeCount; i += 1) {
+      const value = view.getFloat64(offset + i * 8, false) * timeToPs;
+      if (!Number.isFinite(value)) throw new Error("UFS \u65F6\u95F4\u8F74\u6362\u7B97\u540E\u8D85\u51FA\u6709\u6548\u8303\u56F4\u3002");
+      timeAxisPs.push(value);
+    }
+    offset += timeCount * 8;
+    const signalLabel = string();
+    const signalUnit = string();
+    if (!/^da$/i.test(signalLabel) || signalUnit !== "" && signalUnit !== "OD") throw new Error("UFS \u4FE1\u53F7\u7C7B\u578B\u4E0D\u53D7\u652F\u6301\uFF1B\u5F53\u524D\u4EC5\u652F\u6301 dA / DA \u77AC\u6001\u5438\u6536\u6570\u636E\u3002");
+    const rows2 = uint32();
+    const columns = uint32();
+    if (rows2 !== wavelengthCount || columns !== timeCount) throw new Error("UFS \u77E9\u9635\u5C3A\u5BF8\u4E0E\u6CE2\u957F/\u65F6\u95F4\u8F74\u4E0D\u4E00\u81F4\uFF0C\u6587\u4EF6\u683C\u5F0F\u5F02\u5E38\u3002");
+    const cells = rows2 * columns;
+    if (!Number.isSafeInteger(cells) || offset + cells * 8 > view.byteLength) throw new Error("UFS \u77E9\u9635\u6570\u636E\u4E0D\u5B8C\u6574\u6216\u8D85\u8FC7\u53EF\u8BFB\u53D6\u8303\u56F4\u3002");
+    const matrix = [];
+    for (let r = 0; r < rows2; r += 1) {
+      const row = new Array(columns);
+      for (let c = 0; c < columns; c += 1) {
+        const raw = view.getFloat64(offset + (r * columns + c) * 8, false);
+        row[c] = Number.isFinite(raw) ? raw : null;
+      }
+      matrix.push(row);
+    }
+    offset += cells * 8;
+    const notes = string();
+    if (offset !== view.byteLength) throw new Error("UFS \u5305\u542B\u672A\u77E5\u9644\u52A0\u6570\u636E\uFF0C\u6682\u4E0D\u652F\u6301\u6B64\u7ED3\u6784\uFF0C\u8BF7\u5BFC\u51FA\u4E3A TAS CSV \u540E\u52A0\u8F7D\u3002");
+    return {
+      ok: true,
+      data: {
+        wavelengthAxis,
+        timeAxisPs,
+        matrix,
+        notes,
+        originalTimeUnit: timeUnit,
+        timeToPs,
+        signalLabel,
+        signalUnit
+      }
+    };
+  } catch (error) {
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}
 var PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
 function isPngBytes(bytes) {
   return bytes.byteLength >= 8 && PNG_SIGNATURE.every((value, index) => bytes[index] === value);
@@ -12447,15 +12593,26 @@ function inspectRigakuRawBytes(bytes) {
   if (bytes.byteLength < 16 || bytes[0] !== 70 || bytes[1] !== 73) return null;
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const evidence = ["Rigaku RAW \u201CFI\u201D \u9B54\u6570"];
-  const checks = view.getUint32(4, true) === 216 && view.getUint32(8, true) === 12 && view.getUint32(12, true) === 67536;
-  if (!checks) {
+  const pushable = bytes.byteLength >= 3158 && bytes.byteLength <= 20 * 1024 * 1024;
+  const marker = (offset, text2) => bytes.byteLength >= offset + 4 && bytes[offset] === text2.charCodeAt(0) && bytes[offset + 1] === text2.charCodeAt(1) && view.getUint16(offset + 2, true) === 0;
+  const header = view.getUint32(4, true) === 216 && view.getUint32(8, true) === 12 && view.getUint32(12, true) === 67536;
+  if (!pushable || !header || !marker(24, "BU") || !marker(3138, "DA") || view.getUint16(2954, true) !== 11 || view.getUint16(3150, true) !== 4 || view.getUint16(3152, true) !== 1) {
     return {
       valid: false,
-      error: "\u68C0\u6D4B\u5230 FI \u9B54\u6570\uFF0C\u4F46\u4E0D\u7B26\u5408\u5DF2\u9A8C\u8BC1\u7684 Rigaku FI/BU/DA \u5355\u626B\u63CF\u5E03\u5C40\u3002",
+      error: "\u68C0\u6D4B\u5230 FI \u9B54\u6570\uFF0C\u4F46\u4E0D\u7B26\u5408\u5DF2\u9A8C\u8BC1\u7684 Rigaku FI/BU/DA \u5355\u626B\u63CF\u5E03\u5C40\uFF08\u5B8C\u6574\u5E03\u5C40/\u6570\u636E\u957F\u5EA6\u6821\u9A8C\u672A\u901A\u8FC7\uFF09\u3002",
       evidence
     };
   }
-  evidence.push("FI/BU/DA \u5DF2\u9A8C\u8BC1\u5E03\u5C40\u504F\u79FB\u68C0\u67E5\u901A\u8FC7\uFF1B\u5B8C\u6574\u70B9/\u8F74\u6821\u9A8C\u7531\u4E3B\u7AD9\u89E3\u6790\u5668\u6267\u884C");
+  const count = view.getUint32(3154, true);
+  const blockLength = view.getUint32(3146, true);
+  if (count < 2 || count > 5e5 || bytes.byteLength !== 3158 + count * 4 || blockLength !== count * 4 + 8) {
+    return {
+      valid: false,
+      error: "\u68C0\u6D4B\u5230 FI \u9B54\u6570\uFF0C\u4F46 RAW \u6570\u636E\u957F\u5EA6\u3001\u70B9\u6570\u6216\u6570\u636E\u5757\u4E0E\u5DF2\u9A8C\u8BC1\u5E03\u5C40\u4E0D\u4E00\u81F4\u3002",
+      evidence
+    };
+  }
+  evidence.push(`FI/BU/DA \u5DF2\u9A8C\u8BC1\u5E03\u5C40\u504F\u79FB\u4E0E\u6570\u636E\u5757\u68C0\u67E5\u901A\u8FC7\uFF08${count} \u70B9\uFF09`);
   return { valid: true, evidence };
 }
 
@@ -12569,7 +12726,8 @@ function analyzeRows(lines) {
     x: { first: xs[0], last: xs[xs.length - 1], min: Math.min(...xs), max: Math.max(...xs), descending: xs[0] > xs[xs.length - 1] },
     y: { min: Math.min(...ys), max: Math.max(...ys) }
   } : { pointCount: null, x: null, y: null };
-  return { headers, sampleRows, ...stats, numericLineCount: numericLines };
+  const xIncreasing = pairs.length > 1 && pairs.every((pair, index) => index === 0 || pair.x > pairs[index - 1].x);
+  return { headers, sampleRows, ...stats, numericLineCount: numericLines, xIncreasing };
 }
 function buildCandidates(context) {
   const xText = context.xLabel.toLowerCase();
@@ -12706,6 +12864,16 @@ function buildCandidates(context) {
       score += 50;
       evidence.push(`\u6A2A\u5750\u6807\u4E3A\u65F6\u95F4/\u8870\u51CF\uFF08${context.xLabel}\uFF09\uFF0C\u7EB5\u5750\u6807\u4E3A\u8BA1\u6570/\u5F3A\u5EA6\uFF08${context.yLabel}\uFF09\uFF0C\u7B26\u5408 TRPL \u8870\u51CF\u66F2\u7EBF\u8868\u5934`);
     }
+    const headerlessAscDecay = !context.headers && /\.asc$/i.test(context.fileName) && context.pointCount !== null && context.pointCount >= 100 && context.x !== null && context.y !== null && context.xIncreasing && context.x.min >= 0 && context.x.first <= context.x.max && context.x.first <= 1 && context.x.max <= 1e5 && context.y.min >= 0 && context.y.max > context.y.min;
+    if (headerlessAscDecay) {
+      score += 50;
+      evidence.push(
+        ".asc \u6269\u5C55\u540D\u4EC5\u4F5C\u7EBF\u7D22",
+        "\u65E0\u8868\u5934\u4E24\u5217\u6570\u503C\uFF0C\u6A2A\u5750\u6807\u4ECE 0 \u5F00\u59CB\u4E14\u5355\u8C03\uFF08\u65F6\u95F4/\u5EF6\u8FDF\u8F74\u7279\u5F81\uFF09",
+        "\u7EB5\u8F74\u4E3A\u975E\u8D1F\u8BA1\u6570/\u5F3A\u5EA6",
+        `\u5171 ${context.pointCount} \u70B9`
+      );
+    }
     add("trpl", score, evidence);
   }
   candidates.sort((left, right) => right.score - left.score);
@@ -12806,14 +12974,13 @@ function ufsInspectionFromBytes(bytes, fileName, byteLength) {
   const misnamed = valid2 && !lower.endsWith(".ufs");
   if (valid2) {
     evidence.push(
-      misnamed ? "\u4E3B\u7AD9 readTASFile \u6309 .ufs \u6269\u5C55\u540D\u9009\u62E9 Surface Xplorer \u4E8C\u8FDB\u5236\u89E3\u6790\u5668\uFF1B\u5185\u5BB9\u6709\u6548\u4F46\u5F53\u524D\u6269\u5C55\u540D\u4E0D\u662F .ufs\uFF0C\u5904\u7406\u524D\u5FC5\u987B\u91CD\u547D\u540D\u4E3A .ufs\uFF08\u4E0D\u6539\u5B57\u8282\uFF09\uFF0C\u5426\u5219 TAS \u672C\u673A\u8FB9\u754C\u4F1A\u4EE5 tas.boundary.ufs-misnamed \u62D2\u7EDD" : "\u6269\u5C55\u540D\u4E3A .ufs\uFF0C\u4E0E\u5185\u5BB9\u4E00\u81F4"
+      misnamed ? "\u5185\u5BB9\u4E3A\u6709\u6548\u7684 Surface Xplorer Version2 UFS\uFF1B\u6587\u4EF6\u540D\u540E\u7F00\u4E0D\u662F .ufs\uFF0C\u4F46 CLI \u6309\u5185\u5BB9\u8BC6\u522B\u5E76\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u91CD\u547D\u540D" : "\u6269\u5C55\u540D\u4E3A .ufs\uFF0C\u4E0E\u5185\u5BB9\u4E00\u81F4"
     );
   }
   const candidate = capabilityCandidate("tas", valid2 ? importable ? 94 : 55 : 32, valid2 ? importable ? "high" : "low" : "low", evidence, {
-    importable: valid2 ? importable : false,
-    availableInPreview: false
+    importable: valid2 ? importable : false
   });
-  const note = valid2 ? importable ? misnamed ? "\u5185\u5BB9\u4E3A\u6709\u6548 Surface Xplorer Version2 UFS\uFF08TAS \u539F\u751F\uFF09\uFF0C\u4F46\u6587\u4EF6\u540D\u540E\u7F00\u4E0D\u662F .ufs\uFF1B\u8BF7\u7528\u6237\u786E\u8BA4\u7C7B\u578B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u5176\u6240\u8FF0\uFF09\uFF0C\u5E76\u8BF4\u660E\u4E3B\u7AD9\u89E3\u6790\u5668\u6309 .ufs \u6269\u5C55\u540D\u9009\u62E9 UFS \u8BFB\u53D6\u5668\uFF0C\u9700\u91CD\u547D\u540D\u4E3A .ufs \u540E\u624D\u80FD\u5728\u5DE5\u4F5C\u53F0\u5BFC\u5165\uFF08\u539F\u5B57\u8282\u4E0D\u53D8\uFF09\uFF1B\u5426\u5219 TAS \u672C\u673A\u8FB9\u754C\u4F1A\u4EE5 tas.boundary.ufs-misnamed \u660E\u786E\u62D2\u7EDD\u3002" : "\u6839\u636E UFS \u539F\u751F\u7ED3\u6784\u4E0E\u53EA\u8BFB\u6E05\u6D17\u9884\u68C0\u8BC6\u522B\u7684 TAS \u5019\u9009\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\uFF1B\u5F53\u524D\u79BB\u7EBF\u5355 HTML \u6587\u672C\u9884\u89C8\u4E0D\u89E3\u6790\u4E8C\u8FDB\u5236 UFS\uFF0C\u8BF7\u5BFC\u51FA\u6587\u672C\u77E9\u9635\u3002" : `UFS \u5934\u90E8\u7ED3\u6784\u6709\u6548\u4F46\u672A\u901A\u8FC7\u4E3B\u7AD9\u6E05\u6D17/\u5BFC\u5165\u9884\u68C0\uFF1A${inspection.importNote ?? "\u4E0D\u53EF\u5BFC\u5165"}\uFF1B\u4E0D\u80FD\u4F5C\u4E3A\u53EF\u5BFC\u5165\u6587\u4EF6\u5904\u7406\u3002` : `\u68C0\u6D4B\u5230 UFS \u5934\u90E8\u7EBF\u7D22\u4F46\u672A\u901A\u8FC7\u7ED3\u6784\u6821\u9A8C\uFF08${inspection.error ?? "\u7ED3\u6784\u4E0D\u7B26"}\uFF09\uFF1B\u4EC5\u4F5C\u7EBF\u7D22\uFF0C\u4E0D\u80FD\u786E\u8BA4\u53EF\u76F4\u63A5\u5BFC\u5165\u3002\u5DE5\u4F5C\u53F0 TAS \u8981\u6C42 .ufs \u6269\u5C55\u540D\u5E76\u7531\u4E3B\u7AD9\u89E3\u6790\u5668\u6821\u9A8C Version2\u3001\u6CE2\u957F/\u65F6\u95F4\u5355\u4F4D\u4E0E\u77E9\u9635\u3002`;
+  const note = valid2 ? importable ? misnamed ? "\u5185\u5BB9\u4E3A\u6709\u6548 Surface Xplorer Version2 UFS\uFF08TAS \u539F\u751F\uFF0CdA/DA\u3001Wavelength nm\uFF09\uFF0C\u6587\u4EF6\u540D\u540E\u7F00\u4E0D\u662F .ufs\uFF1BCLI \u6309\u5185\u5BB9\u8BC6\u522B\u5E76\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u91CD\u547D\u540D\u3002\u79BB\u7EBF TAS \u9884\u89C8\u53EF\u76F4\u63A5\u89E3\u6790\u8BE5\u4E8C\u8FDB\u5236 UFS\uFF0C\u65E0\u9700\u5148\u5BFC\u51FA\u6587\u672C\u77E9\u9635\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\u3002" : "\u6839\u636E UFS \u539F\u751F\u7ED3\u6784\u4E0E\u53EA\u8BFB\u6E05\u6D17\u9884\u68C0\u8BC6\u522B\u7684 TAS \u5019\u9009\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\uFF1B\u79BB\u7EBF TAS \u9884\u89C8\u53EF\u76F4\u63A5\u89E3\u6790 Surface Xplorer Version2 UFS\uFF08dA/DA\u3001Wavelength nm\uFF09\uFF0C\u65E0\u9700\u5148\u5BFC\u51FA\u6587\u672C\u77E9\u9635\u3002" : `UFS \u5934\u90E8\u7ED3\u6784\u6709\u6548\u4F46\u672A\u901A\u8FC7\u4E3B\u7AD9\u6E05\u6D17/\u5BFC\u5165\u9884\u68C0\uFF1A${inspection.importNote ?? "\u4E0D\u53EF\u5BFC\u5165"}\uFF1B\u4E0D\u80FD\u4F5C\u4E3A\u53EF\u5BFC\u5165\u6587\u4EF6\u5904\u7406\u3002` : `\u68C0\u6D4B\u5230 UFS \u5934\u90E8\u7EBF\u7D22\u4F46\u672A\u901A\u8FC7\u7ED3\u6784\u6821\u9A8C\uFF08${inspection.error ?? "\u7ED3\u6784\u4E0D\u7B26"}\uFF09\uFF1B\u4EC5\u4F5C\u7EBF\u7D22\uFF0C\u4E0D\u80FD\u786E\u8BA4\u53EF\u76F4\u63A5\u5BFC\u5165\u3002\u5DE5\u4F5C\u53F0 TAS \u8981\u6C42 .ufs \u6269\u5C55\u540D\u5E76\u7531\u4E3B\u7AD9\u89E3\u6790\u5668\u6821\u9A8C Version2\u3001\u6CE2\u957F/\u65F6\u95F4\u5355\u4F4D\u4E0E\u77E9\u9635\u3002`;
   return {
     fileName,
     bytes: byteLength,
@@ -13101,12 +13268,14 @@ function inspectSpectrumText(content, fileName, byteLength) {
   const vendorRaman = context.format !== null;
   const grid2 = detectNumericGrid(content.split(/\r?\n/));
   const candidates = buildCandidates({
+    fileName: context.fileName,
     headers: context.headers,
     xLabel: context.xLabel,
     yLabel: context.yLabel,
     x: context.x,
     y: context.y,
     pointCount: context.pointCount,
+    xIncreasing: context.xIncreasing,
     format: context.format,
     vendorRaman
   });
@@ -13157,7 +13326,10 @@ function inspectSpectrumText(content, fileName, byteLength) {
     recommended = ambiguous.recommended;
     note = ambiguous.note;
   }
-  const genericPreview = context.pointCount !== null && context.pointCount >= 20 && context.x && context.y ? {
+  if (context.pointCount !== null && context.pointCount >= 1 && context.pointCount < 5) {
+    note = `${note}\u6709\u6548\u6570\u503C\u70B9\u4EC5 ${context.pointCount} \u4E2A\uFF0C\u5C11\u4E8E\u901A\u7528\u4E00\u7EF4\u8C31\u9884\u89C8\u6240\u9700\u7684 5 \u4E2A\u70B9\uFF0C\u65E0\u6CD5\u751F\u6210\u901A\u7528\u4E00\u7EF4\u8C31\u9884\u89C8\u3002`;
+  }
+  const genericPreview = context.pointCount !== null && context.pointCount >= 5 && context.x && context.y ? {
     technique: "generic",
     label: "\u901A\u7528\u4E00\u7EF4\u8C31\u9884\u89C8",
     points: context.pointCount,
@@ -13700,8 +13872,23 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
     importable = true;
     note = "\u6839\u636E\u53EF\u9A8C\u8BC1\u7684\u6587\u4EF6\u5934\u7B7E\u540D\u8BC6\u522B\u7684\u5382\u5546\u683C\u5F0F\uFF0C\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF1B\u672A\u8BF4\u660E\u65F6\u518D\u6309\u6A2A\u8F74\u5355\u4F4D\u786E\u8BA4\u5B9E\u9A8C\u7C7B\u578B\u3002";
   } else if (prefix20.startsWith("MATLAB 5.0 MAT-file")) {
-    format = "MATLAB 5.0 MAT-file\uFF08\u901A\u7528\u5BB9\u5668\uFF09";
-    note = "\u68C0\u6D4B\u5230 MATLAB 5.0 \u901A\u7528\u5BB9\u5668\u6587\u4EF6\u5934\uFF1BWITec Suite \u7684 data/axisscale \u7ED3\u6784\u5C1A\u672A\u9A8C\u8BC1\uFF0C\u4E0D\u80FD\u4EC5\u51ED\u901A\u7528\u5934\u5224\u5B9A\u4E3A WITec \u6216 Raman\uFF0C\u8BF7\u786E\u8BA4\u6587\u4EF6\u6765\u6E90\u540E\u518D\u5904\u7406\u3002";
+    const latin1 = new TextDecoder("latin1").decode(bytes);
+    const hasAxisScale = /axisscale/i.test(latin1);
+    const hasImageSize = /imagesize/i.test(latin1);
+    const hasData = /data/i.test(latin1);
+    if (hasAxisScale && (hasData || hasImageSize)) {
+      const markers = ["axisscale", ...hasData ? ["data"] : [], ...hasImageSize ? ["imagesize"] : []].join(" / ");
+      format = "WITec Suite MAT\uFF08MATLAB 5.0\uFF09";
+      candidates.push(capabilityCandidate("raman", 55, "medium", [
+        `MATLAB 5.0 \u5BB9\u5668\u5185\u5BB9\u4E2D\u68C0\u51FA WITec Suite \u7684 ${markers} \u7ED3\u6784\u6807\u8BB0`,
+        "WITec Suite \u5BFC\u51FA\u7684\u8C31/\u9762\u626B MAT \u4EE5 data \u4E0E axisscale \u4FDD\u5B58\u6570\u636E\u4E0E\u8F74\uFF1B\u4ECD\u9700\u5411\u7528\u6237\u786E\u8BA4\u5B9E\u9A8C\u7C7B\u578B\u4E0E\u6A2A\u8F74\u5355\u4F4D\uFF0C\u5B8C\u6574\u7ED3\u6784\u7531\u89E3\u6790\u5668\u6821\u9A8C"
+      ]));
+      recommended = "raman";
+      note = "\u6839\u636E MATLAB 5.0 \u5BB9\u5668\u5185\u7684 data/axisscale\uFF08WITec Suite\uFF09\u7ED3\u6784\u6807\u8BB0\u8BC6\u522B\u7684 Raman \u5019\u9009\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u786E\u8BA4\uFF09\uFF1B\u5B8C\u6574\u7ED3\u6784\u3001\u6CE2\u6570\u8F74\u4E0E\u9762\u626B\u5E03\u5C40\u7531\u89E3\u6790\u5668\u6821\u9A8C\u3002";
+    } else {
+      format = "MATLAB 5.0 MAT-file\uFF08\u901A\u7528\u5BB9\u5668\uFF09";
+      note = "\u68C0\u6D4B\u5230 MATLAB 5.0 \u901A\u7528\u5BB9\u5668\u6587\u4EF6\u5934\uFF1BWITec Suite \u7684 data/axisscale \u7ED3\u6784\u5C1A\u672A\u9A8C\u8BC1\uFF0C\u4E0D\u80FD\u4EC5\u51ED\u901A\u7528\u5934\u5224\u5B9A\u4E3A WITec \u6216 Raman\uFF0C\u8BF7\u786E\u8BA4\u6587\u4EF6\u6765\u6E90\u540E\u518D\u5904\u7406\u3002";
+    }
   } else if (fileName === "1r") {
     note = "\u6587\u4EF6\u540D\u4E3A 1r \u4EC5\u4F5C\u7EBF\u7D22\uFF1B\u5355\u72EC\u4E8C\u8FDB\u5236 1r \u7F3A\u5C11\u540C\u7EC4 procs\uFF0C\u65E0\u6CD5\u5EFA\u7ACB ppm \u8F74\u6216\u6821\u9A8C\u6570\u503C\u3002\u8BF7\u628A\u540C\u76EE\u5F55\u7684 1r \u4E0E procs\uFF08\u53EF\u9009 acqus\uFF09\u4E00\u8D77\u4F20\u7ED9 --inspect\u3002";
   }
@@ -17336,7 +17523,7 @@ Options:
   --trpl-model single|double|triple  Fit model for --trpl-refit (default triple).
   --trpl-file <name>       Restrict --trpl-refit to one input file name embedded in the preview.
 
-Reads spectra from UTF-8 CSV, TSV, TXT and verified native formats: UV-Vis two-column/multi-signal/paired text and Cary DSW (--signal-unit required; 4 scans stay together); FTIR two-column cm\u207B\xB9/SPA; PL FDS/L6S/CSV/TSV/TXT; Raman CSV/WIP/WDF/L6S/L6M/WITec MAT and HORIBA LabSpec mapping TXT; XRD RASX and unambiguous 2\u03B8 CSV/TSV/TXT; NMR ppm CSV/TSV and Bruker 1r+procs (+ acqus/title/intrng) files or one experiment directory; TAS text matrix CSV/TXT; TRPL SDT/ASC; AFM SSP/Bruker Icon; TEM/SEM TIFF/8-bit PNG/JPEG/text matrices.
+Reads spectra from UTF-8 CSV, TSV, TXT and verified native formats: UV-Vis two-column/multi-signal/paired text and Cary DSW (--signal-unit required; 4 scans stay together); FTIR two-column cm\u207B\xB9/SPA; PL FDS/L6S/CSV/TSV/TXT; Raman CSV/WIP/WDF/L6S/L6M/WITec MAT and HORIBA LabSpec mapping TXT; XRD RASX and unambiguous 2\u03B8 CSV/TSV/TXT; NMR ppm CSV/TSV and Bruker 1r+procs (+ acqus/title/intrng) files or one experiment directory; TAS text matrix CSV/TSV/TXT and Surface Xplorer Version2 UFS binary; TRPL SDT/ASC; AFM SSP/Bruker Icon; TEM/SEM TIFF/8-bit PNG/JPEG/text matrices.
 Module capabilities come from one shared config: ${PREVIEW_LIST} support the offline single-HTML preview with analysis.
 File suffixes are clues only: --inspect reads recognizable content even with an unknown suffix; processing applies each module's own parsing rules. Format lists in the capability table are verified examples, not an admission boundary.
 Every processing run requires an explicit --technique. A clear conflict between the confirmed technique and file evidence is reported as an error; the Skill never silently re-judges or switches modules.
@@ -17545,6 +17732,11 @@ function inspectInput(input) {
     return inspectBinaryFile(input.bytes, input.name, input.bytes.byteLength);
   }
 }
+function previewDocumentTitle(name, html) {
+  if (!/\.html?$/i.test(name)) return html;
+  const title = name.replace(/\.html?$/i, "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return html.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`);
+}
 async function writeNewOutput(directory, contents, options = {}) {
   const overwrite = options.overwrite === true;
   await mkdir(dirname(directory), { recursive: true });
@@ -17559,7 +17751,8 @@ async function writeNewOutput(directory, contents, options = {}) {
   }
   const created = [];
   try {
-    for (const [name, value] of Object.entries(contents)) {
+    for (const [name, rawValue] of Object.entries(contents)) {
+      const value = previewDocumentTitle(name, rawValue);
       const path2 = resolve(directory, name);
       if (overwrite) {
         await writeFile(path2, value, "utf8");
@@ -17671,7 +17864,7 @@ function estimateFullRamanMappingBytes(previews, previewBaseBytes) {
   for (const preview of previews) values += preview.pixelCount * preview.shift.length;
   return previewBaseBytes + Math.ceil(values * 1.25) + 1024 * 1024;
 }
-async function expandDirectoryFiles(directory, maxFiles) {
+async function expandDirectoryFiles(directory, maxFiles, options = {}) {
   const files = [];
   const walk = async (dir) => {
     const entries = await readdir(dir, { withFileTypes: true });
@@ -17681,8 +17874,10 @@ async function expandDirectoryFiles(directory, maxFiles) {
       const full = join(dir, entry.name);
       if (entry.isSymbolicLink()) continue;
       if (entry.isDirectory()) {
+        if (options.skipPreviewArtifacts && /-previews$/i.test(entry.name)) continue;
         await walk(full);
       } else if (entry.isFile()) {
+        if (options.skipPreviewArtifacts && / preview\.html$/i.test(entry.name)) continue;
         files.push(full);
         if (files.length > maxFiles) {
           throw new Error(`\u76EE\u5F55 ${basename(directory)} \u5185\u666E\u901A\u6587\u4EF6\u8D85\u8FC7\u672C\u6A21\u5757\u4E0A\u9650 ${maxFiles} \u4E2A\uFF1B\u8BF7\u7F29\u5C0F\u8F93\u5165\u76EE\u5F55\u6216\u660E\u786E\u9009\u62E9\u6587\u4EF6\u3002`);
@@ -17707,7 +17902,7 @@ async function resolveInputPositionals(positionals, options) {
       if (!options.allowDirectories) {
         throw new Error(`\u8F93\u5165 ${input} \u662F\u76EE\u5F55\uFF1A\u4EC5 NMR \u652F\u6301\u6309\u76EE\u5F55\u8BFB\u53D6\uFF08\u4FDD\u7559 acqus / pdata/N/1r / pdata/N/procs \u76F8\u5BF9\u8DEF\u5F84\u5206\u7EC4\uFF09\uFF1B\u5176\u4ED6\u6A21\u5757\u8BF7\u63D0\u4F9B\u666E\u901A\u6587\u4EF6\u3002`);
       }
-      const expanded = await expandDirectoryFiles(input, options.maxFiles);
+      const expanded = await expandDirectoryFiles(input, options.maxFiles, { skipPreviewArtifacts: options.skipPreviewArtifacts });
       for (const file of expanded) {
         resolved.push(file);
         if (resolved.length > options.maxFiles) {
@@ -17806,7 +18001,7 @@ async function run() {
   }
   if (values.inspect) {
     if (positionals.length < 1) throw new Error("--inspect \u9700\u8981\u81F3\u5C11\u4E00\u4E2A\u8F93\u5165\u8DEF\u5F84\uFF08\u6587\u4EF6\u6216\u76EE\u5F55\uFF09\u3002");
-    const expanded = await resolveInputPositionals(positionals, { allowDirectories: true, maxFiles: 2e3 });
+    const expanded = await resolveInputPositionals(positionals, { allowDirectories: true, maxFiles: 2e3, skipPreviewArtifacts: true });
     if (!expanded.length) throw new Error("--inspect \u6CA1\u6709\u53EF\u8BFB\u53D6\u7684\u666E\u901A\u6587\u4EF6\u3002");
     const inspection2 = await inspectPaths(expanded);
     console.log(JSON.stringify(inspection2, null, 2));
@@ -18251,6 +18446,12 @@ async function run() {
       batchWarnings.push(...result2.warnings);
     }
     if (!samples.length) throw new Error("\u6CA1\u6709\u53EF\u9884\u89C8\u7684\u62C9\u66FC\u5149\u8C31\u3002");
+    const rawAxisMode = samples.every((sample) => sample.rawAxis === true);
+    const mixedAxisMode = samples.some((sample) => sample.rawAxis === true) && !rawAxisMode;
+    if (mixedAxisMode) {
+      for (const sample of samples) if (!sample.notes.includes(RAMAN_MIXED_AXIS_NOTE)) sample.notes.push(RAMAN_MIXED_AXIS_NOTE);
+      if (!batchWarnings.includes(RAMAN_MIXED_AXIS_NOTE)) batchWarnings.push(RAMAN_MIXED_AXIS_NOTE);
+    }
     const payload = { kind: "raman-batch", samples };
     const batchContents = {};
     batchContents[deliveryFileName] = contents_preview(html, payload);
@@ -18259,16 +18460,18 @@ async function run() {
       kind: "raman-batch",
       technique: "raman",
       workspaceUrl: RAMAN_WORKSPACE_URL,
-      warnings: batchWarnings,
+      warnings: [...new Set(batchWarnings)],
       sampleCount: samples.length,
       points: samples.map((sample) => sample.x.length),
       xAxisLabel: first.xLabel,
       signalLabel: first.yLabel,
-      xAxisUnit: "cm-1",
+      xAxisUnit: rawAxisMode ? null : "cm-1",
       viewRange: first.initialRange,
       repairedSamples: samples.reduce((sum, sample) => sum + sample.repaired, 0),
-      baselineCorrected: true,
-      peaks: samples.map((sample) => {
+      baselineCorrected: !rawAxisMode,
+      ...rawAxisMode ? { rawAxis: true } : {},
+      ...mixedAxisMode ? { mixedAxis: true } : {},
+      peaks: rawAxisMode ? [] : samples.map((sample) => {
         const peakPositions = ramanPreviewPeakPositions(sample);
         return { name: sample.name, sourceFile: sample.sourceFile, peakCount: peakPositions.length, peakPositions };
       }),
@@ -18325,9 +18528,6 @@ async function run() {
   const inspection = inspectInput(loaded);
   const conflict = detectTechniqueConflict(inspection, requestedTechnique, "preview");
   if (conflict.conflict) throw new Error(conflict.message);
-  if (requestedTechnique === "tas" && (inspection.format?.startsWith("Surface Xplorer") || extname(input).toLowerCase() === ".ufs")) {
-    throw new Error("TAS UFS\uFF08Surface Xplorer Version2\uFF09\u662F\u4E8C\u8FDB\u5236\u539F\u751F\u683C\u5F0F\uFF0C\u5F53\u524D\u79BB\u7EBF\u9884\u89C8\u53EA\u89E3\u6790\u6587\u672C\u77E9\u9635 CSV/TSV/TXT\uFF1B\u8BF7\u5148\u4ECE\u4EEA\u5668\u8F6F\u4EF6\u5BFC\u51FA\u6587\u672C\u77E9\u9635\u540E\u91CD\u8BD5\u3002");
-  }
   const technique = requestedTechnique;
   const contents = {};
   const warnings = [];
@@ -18372,7 +18572,27 @@ async function run() {
     }
   } else if (technique === "tas") {
     if (range) throw new Error("TAS \u9884\u89C8\u4E0D\u4F7F\u7528 --from/--to\uFF1B\u8BF7\u5728\u9884\u89C8\u9875\u7528\u6E38\u6807\u67E5\u770B\u4EFB\u610F\u6CE2\u957F\u4E0E\u65F6\u95F4\u3002");
-    const { preview, summary, analysis } = prepareTasText(decodeTextInput(loaded), loaded.name);
+    let tasText;
+    const ufsFormat = inspection.format?.startsWith("Surface Xplorer") === true;
+    if (ufsFormat) {
+      if (!inspection.importable) {
+        throw new Error(`TAS UFS \u89E3\u6790\u5931\u8D25\uFF1A${inspection.ufs?.error ?? inspection.note ?? "UFS \u7ED3\u6784\u6821\u9A8C\u6216\u6E05\u6D17\u9884\u68C0\u672A\u901A\u8FC7\u3002"}`);
+      }
+      const decoded = decodeUfsMatrix(loaded.bytes);
+      if (!decoded.ok) throw new Error(`TAS UFS \u89E3\u6790\u5931\u8D25\uFF1A${decoded.error}`);
+      const data = decoded.data;
+      const cell = (value) => value === null ? "NaN" : String(Number(value.toPrecision(15)));
+      const lines = [`0,${data.timeAxisPs.map(cell).join(",")}`];
+      for (let row = 0; row < data.wavelengthAxis.length; row += 1) {
+        lines.push(`${cell(data.wavelengthAxis[row])},${data.matrix[row].map(cell).join(",")}`);
+      }
+      tasText = lines.join("\n") + "\n";
+      warnings.push(`\u5DF2\u6309 Surface Xplorer Version2 UFS \u539F\u751F\u7ED3\u6784\u76F4\u63A5\u89E3\u7801\uFF08\u539F\u59CB\u65F6\u95F4\u5355\u4F4D ${data.originalTimeUnit} \u2192 ps\uFF0C${data.wavelengthAxis.length} \u6CE2\u957F \xD7 ${data.timeAxisPs.length} \u65F6\u95F4\u70B9\uFF0C\u4FE1\u53F7 ${data.signalLabel}${data.signalUnit ? `/${data.signalUnit}` : ""}\uFF09\u3002`);
+      if (data.notes.trim()) warnings.push(`UFS \u5907\u6CE8\uFF1A${data.notes.trim().slice(0, 200)}`);
+    } else {
+      tasText = decodeTextInput(loaded);
+    }
+    const { preview, summary, analysis } = prepareTasText(tasText, loaded.name);
     contents[deliveryFileName] = html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(preview).replace(/</g, "\\u003c"));
     warnings.push(...summary.warnings);
     const focus = tasSignalFocus(analysis, preview.wavelengthAxis, preview.timeAxis);

@@ -2,9 +2,9 @@
 
 Read this file before processing or replying to a TAS preview (`kind: tas`).
 
-## TAS template — fill this exact shape
+## TAS reply template (recommended example — adapt wording and length to the data)
 
-**TAS template — fill this exact shape (5 short paragraphs, 1–3 sentences each; omit the interference paragraph only when there are no negative delays; omit the fit paragraph when no reliable lifetime; replace every placeholder with current-run values):**
+**Fill every placeholder with current-run values. The five-paragraph example below covers coverage/color scale, interference bands (omit when no negative delays exist), transient signals, and the fit/correction note (omit when there is no reliable lifetime); merge or trim paragraphs when the data are simpler. It is a recommended example, not the only permitted format.**
 
 ```text
 已生成交互预览 `<file>`。
@@ -18,7 +18,7 @@ Read this file before processing or replying to a TAS preview (`kind: tas`).
 对 <λ> nm 这条曲线的峰后衰减做<单/双/三>指数初筛，得到约 **<τ1> ps** 和 **<τ2> ps** 两个表观时间常数（…，R²≈…）。当前结果尚未做时间零点和啁啾校正，也未扣除仪器响应对曲线的影响，因此不足以确定物种本征寿命。
 ```
 
-If `signalQuality.noSignal` is true, say plainly that no usable time-varying signal was detected and stop after the data paragraph. If there are no pump-post (t ≥ 0) points, say the file is preview-only and give no pump-post assignment or lifetime.
+If `signalQuality.noSignal` is true, say plainly that no usable time-varying signal was detected — no transient assignment or lifetime is needed. If there are no pump-post (t ≥ 0) points, say the file is preview-only and give no pump-post assignment or lifetime.
 
 ## TAS processing rule
 
@@ -27,11 +27,11 @@ If `signalQuality.noSignal` is true, say plainly that no usable time-varying sig
 
 ## TAS content rules
 
-- **TAS** (content from the current output; `peakSignedMiliOD` and `signalType` are relative to `baselineMiliOD`, a real pre-zero baseline only when `hasPreZeroBaseline` is true). Follow the 5-paragraph TAS template in the Reply contract; content rules:
+- **TAS** (content from the current output; `peakSignedMiliOD` and `signalType` are relative to `baselineMiliOD`, a real pre-zero baseline only when `hasPreZeroBaseline` is true). Follow the TAS template above (recommended example); content rules:
   - **Coverage & color scale:** wavelength range, time range (ps or ns as recorded), automatic symmetric color scale (95th percentile of |ΔOD|) so weak changes stay visible beside strong bands.
   - **Interference:** name each persistent band (range, peak wavelength, level) and state it already exists before t = 0 and is not a transient. Classify by position: exactly near twice the pump wavelength → likely pump second-order diffraction / scattering; at a wavelength edge (short- or long-wavelength boundary) or the short-edge harmonic region with clearly worse SNR → an edge / fixed band caused by weaker probe light at the edge, and state that its SNR is clearly lower than the middle of the spectrum — do not call it scattering / second-order without that positional evidence. Only when negative delays exist.
   - **Signals & assignment:** state signs relative to the pre-zero signal, never as the absolute sign of a raw number — above pre-zero = absorption increases (positive signal; likely excited-state absorption, ESA, or photoinduced absorption), below = absorption decreases (negative signal; likely ground-state bleach, GSB, or stimulated emission, SE). For the strongest `reliable=true` band give the range, sign and assignment possibility, peak wavelength + change relative to baseline + "在原始时间轴上约 X ps 达到最强" (never "信号在 X ps 出现"); apparent lifetime only when `reliable=true` (dominant τ, amplitude shares, called 表观时间常数, R² if useful). Mention other clear positive/negative bands with their sign and GSB/SE or ESA possibility; omit noisy poor candidates. If none is reliable, say so plainly.
-  - **Fit & correction note:** `kinetics` is a post-peak apparent screen; after fitted time constants add the one permitted correction sentence (no time-zero / chirp correction, no IRF deconvolution, so the values are apparent time constants rather than intrinsic species lifetimes). Do not add further caveats. When pixel changes exist without a coherent dynamic band, state that no credible dynamic signal was identified instead of calling the signal strength usable. Never add "ps" to footer metadata `Time Zero: 862`.
+  - **Fit & correction note:** `kinetics` is a post-peak apparent screen; after fitted time constants add the correction sentence in the template (no time-zero / chirp correction, no IRF deconvolution, so the values are apparent time constants rather than intrinsic species lifetimes). Do not add unrelated generic caveats. When pixel changes exist without a coherent dynamic band, state that no credible dynamic signal was identified instead of calling the signal strength usable. Never add "ps" to footer metadata `Time Zero: 862`.
 
 ## Offline preview notes
 
@@ -42,4 +42,4 @@ The named preview HTML is fully offline (no network requests).
 - **Editable axis endpoints (all TAS plots)**: two endpoint inputs overlaid on the tick labels; click, type, press **Enter** to apply, **Escape** to cancel. The heatmap cursor still works while editing. Wavelength/time endpoints must stay inside the data bounds with min < max; color/signal endpoints only need min < max. Editing a line-card Y range fixes that Y axis (its Y padlock opens); editing X updates the visible range. For kinetics, time endpoints are in raw ps and are reprojected when switching log y / Linear. "重置视图" restores the default signal-focused spectrum window, full heatmap ranges, automatic 95th-percentile color scale and all adaptive axes/locks.
 - **TAS toolbar**: only "重置视图", "导出" and the brand action. There is no palette button and no auto/full color-scale button. The time-axis switch lives **only inside the kinetics card** as "log y" (lowercase, symlog, default) and "Linear"; it changes only that card, not the heatmap. "导出" saves the current transient spectrum and kinetics (in the kinetics card's current time scale) as SVG / 1200 dpi PNG / CSV, plus the current heatmap as a 1400×900 PNG. There are no background-subtraction, chirp, fitting, global-fit or pinned-spectrum controls.
 
-TAS UFS files are binary; the offline preview takes text wavelength × time matrices, or a locally decoded matrix if the user confirms it. See `references/capabilities.md` for TAS capability boundaries.
+Surface Xplorer Version2 UFS files (Wavelength/nm, Time, dA/DA signal) are read directly by the offline TAS preview; unsupported UFS versions, time units, signal types or corrupt structures return an explicit error, and text wavelength × time matrices CSV/TSV/TXT remain supported. See `references/capabilities.md` for TAS capability boundaries.

@@ -36,7 +36,7 @@ git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.claude/skil
 |---|---|---|
 | UV-Vis（`uvvis`） | 双列 / 多信号 / 配对双表头 CSV、TSV、TXT；Cary DSW（需确认信号单位） | 单谱或多文件对比、峰标、游标、缩放、SVG/PNG/CSV 导出 |
 | Raman（`raman`） | CSV、TSV、TXT；LabSpec L6S/L6M、Renishaw WDF、WITec WIP/MAT 导出 | 点谱（最多 64 份）与面扫预览；面扫含逐像素峰检、Filter Viewer、寻找组分、混色图、导出 |
-| TAS（`tas`） | 波长 × 时间矩阵 CSV、TSV、TXT | 热图 + 瞬态光谱 + 动力学曲线、表观寿命拟合、导出 |
+| TAS（`tas`） | 波长 × 时间矩阵 CSV、TSV、TXT；Surface Xplorer Version2 UFS（Wavelength/nm、Time、dA/DA 信号） | 热图 + 瞬态光谱 + 动力学曲线、表观寿命拟合、导出 |
 | FTIR（`ftir`） | 双列 CSV、TSV、TXT；JCAMP-DX（`##XYDATA` 数值表）；Thermo SPA | 基线/平滑/导数/峰标、多谱对比、导出 |
 | NMR（`nmr`） | ppm CSV、TSV；Bruker `1r`+`procs`（可带 `acqus`/`title`/`intrng`） | 峰标、积分、多谱对比、导出 |
 | XRD（`xrd`） | Rigaku RASX；表头明确的 2θ CSV、TSV、TXT | 峰标、对比、导出（物相鉴定功能未开启） |
@@ -50,7 +50,7 @@ PDF、Word、Excel、PowerPoint、HTML、ZIP、部分图片/科学数据容器�
 
 ## 当前不支持 / 注意事项
 
-- **二进制 UFS** 不能直接离线解析：请先从仪器软件导出文本矩阵（波长 × 时间 CSV/TSV/TXT），或先在本地解码为文本矩阵。
+- **Surface Xplorer UFS**：直接支持 Version2、Wavelength/nm、Time（ps/ns/us/ms/s）与 dA/DA 信号；其他 UFS 版本、时间单位、信号类型或损坏结构会明确报错，可改为在仪器软件导出波长 × 时间文本矩阵（CSV/TSV/TXT）。
 - **TRPL 空间 mapping**（SDT 中 `0x1069` 类型）不可导入；仅支持单点衰减曲线。
 - **AFM** 一次只处理一个高度矩阵；双文件背景扣除不在离线预览里。
 - **XRD 物相鉴定**未开启，也不调用任何在线服务；模型可以基于实测峰位给出候选建议，但不等同于参考谱匹配。
@@ -95,6 +95,6 @@ node scripts/spectraflow.mjs "/path/to/uvvis.csv" --technique uvvis --from 300 -
 
 **Privacy**: everything runs locally. No files or measured data are uploaded, no main-site AI/identification/stats services are called, and the preview HTML loads no external assets.
 
-**Limitations**: binary UFS must be exported as a text matrix first; TRPL spatial-mapping SDT is not supported; AFM background subtraction is not in the offline preview; XRD phase identification is disabled; TEM/SEM need calibration for physical units.
+**Limitations**: Surface Xplorer Version2 UFS (Wavelength nm / Time / dA-DA) is parsed directly; other UFS versions or signal types are rejected (export a text matrix); TRPL spatial-mapping SDT is not supported; AFM background subtraction is not in the offline preview; XRD phase identification is disabled; TEM/SEM need calibration for physical units.
 
 Full details (Chinese) are above and in [`references/capabilities.md`](references/capabilities.md). License: see [LICENSE](LICENSE).

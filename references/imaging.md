@@ -9,7 +9,7 @@ Read this file before processing or replying to an AFM, TEM or SEM image/matrix 
 
 ## Response style
 
-- **AFM / TEM / SEM:** same three-block shape; data block = image size, calibration, analysis region and settings; interpretation gives the measured values (roughness, lattice spacing, particle counts) and what they imply for the sample. Follow the module handoff below for content details.
+- **AFM / TEM / SEM:** default reply order follows `references/reply-contract.md` (delivery line → data → interpretation); data section = image size, calibration, analysis region and settings; interpretation gives the measured values (roughness, lattice spacing, particle counts) and what they imply for the sample. When calibration or a tool is missing, say briefly what cannot be measured and what is still shown — an uncalibrated image can still be previewed and described qualitatively. Follow the module handoff below for content details.
 
 ## AFM, TEM and SEM handoff
 
