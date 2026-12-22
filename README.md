@@ -1,0 +1,100 @@
+# SpectraFlow Skill
+
+在 WorkBuddy、Claude Code、Codex 等支持 Agent Skills 的宿主里，用一份**完全离线**的 Skill 处理光谱与显微数据：UV-Vis、Raman（点谱与面扫）、TAS、FTIR、NMR、XRD、PL、TRPL、AFM、TEM、SEM，以及任意两列数值一维谱。
+
+上传数据文件并告诉 Agent「用 SpectraFlow 处理一下这个数据」，它会识别数据类型（或按你指定的类型）生成一个可缩放、可游标读数的离线交互 HTML 预览，并给出以峰位、谱型和拟合结果为依据的初步分析。
+
+## 安装
+
+**环境要求**
+
+- 支持 Agent Skills 的宿主（WorkBuddy / Claude Code / Codex 等）
+- Node.js 22 或更新版本（终端运行 `node -v` 确认）
+- 允许宿主执行本地脚本
+
+**方式一：下载 Release 里的 ZIP（推荐）**
+
+1. 打开 [Releases](../../releases)，下载最新 `spectraflow-skill-x.y.z.zip` 并解压，得到 `spectraflow/` 文件夹；
+2. 把整个文件夹放到宿主的用户级技能目录：
+   - WorkBuddy：`~/.workbuddy/skills/spectraflow/`
+   - Claude Code：`~/.claude/skills/spectraflow/`
+   - 其他宿主：放到该宿主的 skills 目录，文件夹名保持 `spectraflow`
+3. 重新打开会话，在对话里上传数据文件并说「处理一下这个数据」或「用 SpectraFlow 按拉曼处理」。
+
+**方式二：直接克隆本仓库**
+
+```sh
+git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.claude/skills/spectraflow
+# WorkBuddy 用户把目标路径换成 ~/.workbuddy/skills/spectraflow
+```
+
+升级：下载新版 Release 覆盖原文件夹，或在技能目录里 `git pull`。
+
+## 支持什么
+
+| 数据类型 | 可读取的格式（已验证示例） | 预览里能做什么 |
+|---|---|---|
+| UV-Vis（`uvvis`） | 双列 / 多信号 / 配对双表头 CSV、TSV、TXT；Cary DSW（需确认信号单位） | 单谱或多文件对比、峰标、游标、缩放、SVG/PNG/CSV 导出 |
+| Raman（`raman`） | CSV、TSV、TXT；LabSpec L6S/L6M、Renishaw WDF、WITec WIP/MAT 导出 | 点谱（最多 64 份）与面扫预览；面扫含逐像素峰检、Filter Viewer、寻找组分、混色图、导出 |
+| TAS（`tas`） | 波长 × 时间矩阵 CSV、TSV、TXT | 热图 + 瞬态光谱 + 动力学曲线、表观寿命拟合、导出 |
+| FTIR（`ftir`） | 双列 CSV、TSV、TXT；JCAMP-DX（`##XYDATA` 数值表）；Thermo SPA | 基线/平滑/导数/峰标、多谱对比、导出 |
+| NMR（`nmr`） | ppm CSV、TSV；Bruker `1r`+`procs`（可带 `acqus`/`title`/`intrng`） | 峰标、积分、多谱对比、导出 |
+| XRD（`xrd`） | Rigaku RASX；表头明确的 2θ CSV、TSV、TXT | 峰标、对比、导出（物相鉴定功能未开启） |
+| PL（`pl`） | Hitachi FDS、L6S（nm 轴）、CSV、TSV、TXT | 峰标、对比、归一化、在线拟合、导出 |
+| TRPL（`trpl`） | SDT、ASC、CSV、TSV、TXT 衰减曲线 | 时间常数拟合、多谱对比；可对已有预览续做单/双/三指数重拟合 |
+| AFM（`afm`） | Shimadzu SSP、Bruker Icon SPM、CSV、TSV、TXT 高度矩阵 | 高度图、粗糙度、线轮廓、导出 |
+| TEM / SEM（`tem` / `sem`） | TIFF、8 位 PNG、JPEG、数值矩阵 | 图像、FFT/晶格间距/粒子统计（需标定）、导出 |
+| 其他一维谱（`generic`） | 任意两列数值数据（如 CD、EPR、XPS、色谱、热分析） | 中性峰/谷标注预览，不套用模块默认处理与结论 |
+
+PDF、Word、Excel、PowerPoint、HTML、ZIP、部分图片/科学数据容器等也可以先由宿主手里的读取工具**在本地**提取成临时 CSV 或 PNG/TIFF，再走对应类型或 `generic` 处理；原文件不会被修改。完整格式与能力矩阵见 [`references/capabilities.md`](references/capabilities.md)。
+
+## 当前不支持 / 注意事项
+
+- **二进制 UFS** 不能直接离线解析：请先从仪器软件导出文本矩阵（波长 × 时间 CSV/TSV/TXT），或先在本地解码为文本矩阵。
+- **TRPL 空间 mapping**（SDT 中 `0x1069` 类型）不可导入；仅支持单点衰减曲线。
+- **AFM** 一次只处理一个高度矩阵；双文件背景扣除不在离线预览里。
+- **XRD 物相鉴定**未开启，也不调用任何在线服务；模型可以基于实测峰位给出候选建议，但不等同于参考谱匹配。
+- **FTIR** 不含积分；**TAS** 不含全局拟合 / DAS；**PL** 不含扣背景。
+- **TEM / SEM** 的物理尺寸需要你提供可信标定（像素尺寸或原生元数据）；未标定时只做几何与图像观察，不自动给物理标尺。
+- LabSpec `typm=Video` 等非光谱记录不可导入。
+- 大面积 Raman 面扫的预览 HTML 可能达到几十 MB，打开较慢。
+- 格式列表只是已验证示例，不是硬性边界；能按数值或图像读取的数据都可以尝试。
+
+## 隐私与数据边界
+
+- 全部处理在本机完成：读取你提供的文件，默认把交互预览写到源数据旁边（也可用 `--out` 指定目录）。
+- **不上传**任何文件或测量数据；**不调用**任何云端 AI、鉴定或统计服务；预览 HTML 不加载外部脚本、字体或图片。
+- 预览里的「在 SpectraFlow 处理」按钮只是官网链接，由你自己点击打开，不会携带文件或数据。
+- 提 issue 时请不要附未公开的真实实验数据；请使用合成数据或脱敏样例。
+
+## 手动使用 CLI（可选）
+
+```sh
+node scripts/spectraflow.mjs --help
+node scripts/spectraflow.mjs --inspect "/path/to/file.csv"
+node scripts/spectraflow.mjs "/path/to/uvvis.csv" --technique uvvis --from 300 --to 700
+```
+
+结果会以 JSON 输出到终端，并在数据旁生成 `<数据名>-<类型> preview.html`。同一命令重复运行会提示目标已存在，确认覆盖后加 `--overwrite`。
+
+## 反馈与许可
+
+- 问题反馈、仪器格式需求：请开 [Issues](../../issues)。报问题时请提供：仪器/软件及导出方式、操作系统与 `node -v`、**脱敏后**的 `--inspect` 输出、期望结果与实际结果。
+- 许可条款见 [LICENSE](LICENSE)；随包附带的第三方组件许可见 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt)。
+- 版本更新见 [CHANGELOG.md](CHANGELOG.md)。
+
+---
+
+## English (short)
+
+**SpectraFlow Skill** processes spectroscopy and microscopy data locally inside any Agent Skills host (WorkBuddy, Claude Code, Codex, ...): UV-Vis, Raman (point spectra & mapping), TAS, FTIR, NMR, XRD, PL, TRPL, AFM, TEM, SEM and generic 1-D spectra. It produces a fully offline interactive HTML preview next to your data file plus a short key-point analysis.
+
+**Install**: download the latest `spectraflow-skill-x.y.z.zip` from Releases, unzip it, and place the `spectraflow/` folder in `~/.workbuddy/skills/` or `~/.claude/skills/`.
+
+**Requirements**: Node.js 22+, a host that can run local scripts, and JavaScript in the browser that opens the preview.
+
+**Privacy**: everything runs locally. No files or measured data are uploaded, no main-site AI/identification/stats services are called, and the preview HTML loads no external assets.
+
+**Limitations**: binary UFS must be exported as a text matrix first; TRPL spatial-mapping SDT is not supported; AFM background subtraction is not in the offline preview; XRD phase identification is disabled; TEM/SEM need calibration for physical units.
+
+Full details (Chinese) are above and in [`references/capabilities.md`](references/capabilities.md). License: see [LICENSE](LICENSE).
