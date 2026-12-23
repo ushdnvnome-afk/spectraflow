@@ -2,7 +2,7 @@
 
 在 WorkBuddy、Claude Code、Codex 等支持 Agent Skills 的宿主里，用一份**完全离线**的 Skill 处理光谱、显微与数值网格数据：UV-Vis、Raman（点谱与面扫）、TAS、FTIR、NMR、XRD、PL、TRPL、AFM、TEM、SEM，任意两列数值一维谱，以及二维矩形数值网格。
 
-上传数据文件并告诉 Agent「用 SpectraFlow 处理一下这个数据」，它会按文件内容证据选择处理方式（或按你指定的类型），**默认生成一个可缩放、可游标读数的离线交互 HTML 预览**，并给出以实测峰位、谱型和拟合结果为依据的初步分析。证据充分时直接处理；类型不明但坐标可靠时先做中性原值预览；你只要论文图、数值、转换或基于已有结果的追问时按需完成，不强行生成 HTML。
+上传数据文件并告诉 Agent「用 SpectraFlow 处理一下这个数据」，它会按文件内容证据选择处理方式（或按你指定的类型），**默认生成一个交互式离线 HTML 预览**（支持读数，具体控件因数据类型而异），并给出以实测峰位、谱型和拟合结果为依据的初步分析。证据充分时直接处理；类型不明但坐标可靠时先做中性原值预览；你只要论文图、数值、转换或基于已有结果的追问时按需完成，不强行生成 HTML。
 
 ## 安装与升级
 
@@ -47,7 +47,7 @@ git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.claude/skil
 | FTIR（`ftir`） | 双列 CSV、TSV、TXT；JCAMP-DX（`##XYDATA` 数值表）；Thermo SPA | 基线/平滑/导数/峰标、多谱对比、导出 |
 | NMR（`nmr`） | ppm CSV、TSV；Bruker `1r`+`procs`（可带 `acqus`/`title`/`intrng`） | 峰标、积分、多谱对比、导出 |
 | XRD（`xrd`） | Rigaku RASX；表头明确的 2θ CSV、TSV、TXT | 峰标、对比、导出（物相鉴定功能未开启） |
-| PL（`pl`） | Hitachi FDS、L6S（nm 轴）、CSV、TSV、TXT | 峰标、对比、归一化、在线拟合、导出 |
+| PL（`pl`） | Hitachi FDS、L6S（nm 轴）、CSV、TSV、TXT | 峰标、对比、归一化、交互式拟合、导出 |
 | TRPL（`trpl`） | SDT、ASC、CSV、TSV、TXT 衰减曲线 | 时间常数拟合、多谱对比；可对已有预览续做单/双/三指数重拟合 |
 | AFM（`afm`） | Shimadzu SSP、Bruker Icon SPM、CSV、TSV、TXT 高度矩阵 | 高度图、粗糙度、线轮廓、导出 |
 | TEM / SEM（`tem` / `sem`） | TIFF、8 位 PNG、JPEG、数值矩阵 | 图像、FFT/晶格间距/粒子统计（需标定）、导出 |
@@ -66,7 +66,7 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 
 - 输入是**首行 X、首列 Y** 的数值表（角标单元格可留空），或 `{"x":[...],"y":[...],"values":[[...]]}` 的 JSON；坐标可非等距、升序或降序。
 - 预览按真实坐标中点逐格绘制热图，给出 X/Y 剖面与读数；**点按/轻触热图锁定当前点后再导出**，导出文件名会标注该固定坐标。
-- 屏幕上显示的值按可读精度舍入，导出的 CSV 保留原始数值与单位；不插值、不补数、不覆盖输入文件。
+- 导出的完整矩阵 CSV 保留两轴坐标与各格原值（左上角单元格为空，单位在 `--grid-x`/`--grid-y`/`--grid-value` 标签中、不在矩阵 CSV 内）；剖面 CSV 表头带所设标签。屏幕上显示的值按可读精度舍入，导出 CSV 保留原值；不插值、不补数、不覆盖输入文件。
 
 ## 当前不支持 / 注意事项
 
@@ -83,7 +83,8 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 ## 隐私与数据边界
 
 - 全部处理在本机完成：读取你提供的文件，默认把交互预览写到源数据旁边（也可用 `--out` 指定目录）。
-- **不上传**任何文件或测量数据；**不调用**任何云端 AI、鉴定或统计服务；预览 HTML 不加载外部脚本、字体或图片。
+- SpectraFlow 的本地脚本与自包含预览 HTML 本身**不上传**任何文件或测量数据，也不调用云端 AI、鉴定或统计服务；预览 HTML 不加载外部脚本、字体或图片。
+- 上述「不上传」仅指 SpectraFlow 自身：你所用宿主的模型/会话是否联网、如何处理对话与文件，由宿主与你的设置决定，与 SpectraFlow 无关。请勿把敏感文件交给会联网的云端服务。
 - 预览里的「在 SpectraFlow 处理」按钮只是官网链接，由你自己点击打开，不会携带文件或数据。
 - 提 issue 时请不要附未公开的真实实验数据；请使用合成数据或脱敏样例。
 
@@ -97,6 +98,13 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 ```
 
 结果会以 JSON 输出到终端，并在数据旁生成 `<数据名>-<类型> preview.html`。同一命令重复运行会提示目标已存在，确认覆盖后加 `--overwrite`。
+
+补充说明：
+
+- `--inspect` 是**只读识别**，只输出证据与候选，不生成图或文件。
+- 通用一维谱 `generic` 至少需要 **5 个不同 x 值**。
+- 共享**严格递增横轴**的 **2–8 通道同量纲**日志可用 `--series-y "<列名>"` 一次对比预览。
+- `--read-data` 只读已生成预览内嵌的**初始**数据，不含浏览器里交互后的改动。
 
 ## 反馈与许可
 
@@ -114,9 +122,9 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 
 **Requirements**: Node.js 22+, a host that can run local scripts, and JavaScript in the browser that opens the preview.
 
-**2-D grid**: `--grid` reads a table whose first row is X and first column is Y (or a `{x,y,values}` JSON), draws the heatmap at real coordinate midpoints (non-equidistant, ascending or descending axes), shows X/Y profiles, and exports the full matrix or the current profile CSV — tap the heatmap to lock a point before exporting; the on-screen reading is rounded while the exported CSV keeps raw values.
+**2-D grid**: `--grid` reads a table whose first row is X and first column is Y (or a `{x,y,values}` JSON), draws the heatmap at real coordinate midpoints (non-equidistant, ascending or descending axes), shows X/Y profiles, and exports the full matrix or the current profile CSV — tap the heatmap to lock a point before exporting. The full-matrix CSV keeps both axis coordinates and raw cell values (its top-left corner is empty; units live in the `--grid-x`/`--grid-y`/`--grid-value` labels, not in the matrix CSV), while the profile CSV header carries those labels and the filename marks the fixed coordinate. The on-screen reading is rounded; exported CSVs keep raw values.
 
-**Privacy**: everything runs locally. No files or measured data are uploaded, no main-site AI/identification/stats services are called, and the preview HTML loads no external assets.
+**Privacy**: everything runs locally. SpectraFlow's own local script and the self-contained preview HTML upload nothing and call no cloud AI/identification/stats services, and the preview HTML loads no external assets. Whether your host's model/session goes online and how it treats the conversation or files is governed by the host and your settings, not by SpectraFlow; don't send sensitive files to a cloud-connected service.
 
 **Limitations**: Surface Xplorer Version2 UFS (Wavelength nm / Time / dA-DA) is parsed directly; other UFS versions or signal types are rejected (export a text matrix); TRPL spatial-mapping SDT is not supported; AFM background subtraction is not in the offline preview; XRD phase identification is disabled; TEM/SEM need calibration for physical units.
 
