@@ -1,45 +1,39 @@
-# TAS (transient absorption spectroscopy)
+# TAS（瞬态吸收）
 
-Read this file before processing or replying to a TAS preview (`kind: tas`).
+处理或回复 TAS 预览（`kind: tas`）前读取。
 
-## TAS reply template (recommended example — adapt wording and length to the data)
-
-**Fill every placeholder with current-run values. The five-paragraph example below covers coverage/color scale, interference bands (omit when no negative delays exist), transient signals, and the fit/correction note (omit when there is no reliable lifetime); merge or trim paragraphs when the data are simpler. It is a recommended example, not the only permitted format.**
+## 建议回复内容（示例，可按数据增删）
+用当次 JSON 实际值替换占位；数据较简单时合并或省略段落。无负延时则省略干扰带段，无可靠寿命则省略拟合段。
 
 ```text
 已生成交互预览 `<file>`。
 
-清洗后，这份数据覆盖 <λmin>–<λmax> nm，记录了 <tmin> 到约 <tmax> ps（或 ns）的信号变化。热图默认用 ±<c> mOD 的色阶，方便看清被少数强信号压住的弱变化。
+清洗后数据覆盖 <λmin>–<λmax> nm，记录 <tmin> 到约 <tmax> ps（或 ns）的信号变化；热图默认 ±<c> mOD 对称色阶，便于看清弱变化。
 
-<干扰带范围> nm 附近的强负带在零延时之前就已存在，前后幅度接近（约 <L> mOD），<若接近泵浦二倍波长：更像泵浦二级衍射 / 散射；若位于波长边缘：该区间探测光较弱、信噪比明显低于中段，属于边缘低信噪比固定带>，不是瞬态信号；<另一固定窄带> nm 的窄带同样贯穿全程，<属于边缘带 / 固定背景带>，也不是瞬态信号。
+<干扰带范围> nm 的强负带在零延时前已存在且前后幅度接近（约 <L> mOD），<按位置判断：靠近泵浦二倍波长→更像泵浦二级衍射/散射；位于波长边缘→该区探测光较弱、信噪比明显低于中段，属边缘低信噪比固定带>，不是瞬态信号；<另一固定窄带> nm 同理。
 
-真正的瞬态变化在 <区间> nm 附近：**<λ> nm** 相对零时刻前基线<下降/上升>约 **<Δ> mOD**（吸收减弱/增强），在原始时间轴上约 **<t> ps** 达到最强，对应 GSB/SE（或 ESA）；<另一条带> nm 附近为<正/负>信号（<Δ> mOD），同样对应<ESA / GSB/SE>。
+真正的瞬态变化在 <区间> nm：**<λ> nm** 相对零前基线<下降/上升>约 **<Δ> mOD**（吸收减弱/增强），在原始时间轴上约 **<t> ps** 达到最强，对应 GSB/SE（或 ESA）；<另一带> nm 为<正/负>信号（<Δ> mOD），同样可能对应<ESA / GSB/SE>。
 
-对 <λ> nm 这条曲线的峰后衰减做<单/双/三>指数初筛，得到约 **<τ1> ps** 和 **<τ2> ps** 两个表观时间常数（…，R²≈…）。当前结果尚未做时间零点和啁啾校正，也未扣除仪器响应对曲线的影响，因此不足以确定物种本征寿命。
+对 <λ> nm 曲线的峰后衰减做<单/双/三>指数初筛，得到表观时间常数约 **<τ1> ps**、**<τ2> ps**（…，R²≈…）。当前未做时间零点、啁啾和仪器响应校正，因此不能当作物种本征寿命。
 ```
 
-If `signalQuality.noSignal` is true, say plainly that no usable time-varying signal was detected — no transient assignment or lifetime is needed. If there are no pump-post (t ≥ 0) points, say the file is preview-only and give no pump-post assignment or lifetime.
+- 若 `signalQuality.noSignal` 为 true：直接说明未检出可用随时间变化的信号，不给瞬态归属或寿命。
+- 若没有泵浦后（t ≥ 0）采样点：说明文件只能作预览，不给泵浦后归属、寿命或正时间结论。
 
-## TAS processing rule
+## 处理与判读规则
+- 保留原始矩阵（主站默认不做背景扣除或啁啾校正），用 |ΔOD| 95 百分位的对称色阶；调色板固定（TasRainbow），无调色板或自动/全量色阶切换。总览是启发式筛选，不是全局或目标拟合：只有相邻波长在同一时间、同方向的带才被接受，单个热像素或全程恒定带不算瞬态；相邻反极性带分别拆分报告；真实负延时存在时才扣除零前基线，否则注明基线假设为零；恒定或振幅不可识别的带不给可靠寿命。
+- 信号符号相对零前基线：高于零前 = 吸收增加（正信号；可能为 ESA/光致吸收），低于零前 = 吸收减少（负信号；可能为 GSB/SE）。不把原始数值的绝对正负当信号符号；R²、符号和相对 ΔOD 幅度都不是物种证据。不可靠寿命不报告；可靠带给出主时间常数、振幅占比、表观时间常数名称和 R²。
+- 能看清的固定带：给出范围、峰位和幅度，说明其在 t=0 前就存在且不是瞬态。按位置分类：恰在泵浦二倍波长附近可能是泵浦二级衍射/散射；位于波长边缘（短/长波边界）或短边谐波区且信噪比明显低于中段时，说明是边缘探测光较弱导致的固定带，无位置证据时不称散射/二级衍射。
+- 拟合后的校正说明保留：`kinetics` 是峰后表观筛选，不是全局拟合；未做时间零点/啁啾校正与 IRF 解卷积，因此数值是表观时间常数。不要把“ps”加到 footer 元数据 `Time Zero: 862` 后。
+- 有像素变化但无相干动态带时，说未识别出可信动态信号，不把像素变化称为可用信号强度。
+- TAS 全局拟合（DAS/EADS）不在离线预览内；不声称厂商软件等价、正式置信区间或化学物种鉴定。
 
-- **TAS**: keep the raw matrix (main-site default: no background subtraction or chirp correction) in single-HTML preview and apply a symmetric heatmap color scale (95th percentile of |ΔOD|) so weak signals stay visible. The palette is fixed (TasRainbow); there is no palette or auto/full color-scale toggle. The overview is a heuristic screen, not a global/target fit: bands are accepted only when they span adjacent wavelengths at the same time in the same direction, so a single hot pixel or a band constant across time is never a transient. Adjacent bands of opposite polarity are split and reported separately with their own direction and identifiable fit. A file with no pump-post (t ≥ 0) sampling is preview-only: no dynamic bands, assignment, lifetime or positive-time conclusion is reported, state the specific limitation, and keep cursors valid. A pre-zero baseline is subtracted **only** when real negative delays exist; otherwise the file says the baseline is assumed zero. Constant or amplitude-unidentifiable bands get no reliable lifetime. R², signal sign and relative ΔOD magnitude (absolute value) are not species evidence. Distinguish existing pixel changes (e.g. isolated spikes) from a credible coherent dynamic signal; do not call pixel variation "usable signal strength" when no dynamic band exists. TAS global fit (DAS/EADS) is not part of the offline preview; do not claim vendor equivalence, formal confidence intervals, or chemical species attribution.
-- **TAS preview focus**: cursors open at the primary dynamic band peak (`signalFocus` in the JSON: `initialWavelength`, `initialTime`); the transient-spectrum card opens on that band's wavelength window (typically ±15% of band width, clipped so persistent/scattering bands are excluded) and the kinetics card uses the band peak wavelength. When no dynamic band qualifies, both cursors use the middle wavelength / first non-negative time.
-
-## TAS content rules
-
-- **TAS** (content from the current output; `peakSignedMiliOD` and `signalType` are relative to `baselineMiliOD`, a real pre-zero baseline only when `hasPreZeroBaseline` is true). Follow the TAS template above (recommended example); content rules:
-  - **Coverage & color scale:** wavelength range, time range (ps or ns as recorded), automatic symmetric color scale (95th percentile of |ΔOD|) so weak changes stay visible beside strong bands.
-  - **Interference:** name each persistent band (range, peak wavelength, level) and state it already exists before t = 0 and is not a transient. Classify by position: exactly near twice the pump wavelength → likely pump second-order diffraction / scattering; at a wavelength edge (short- or long-wavelength boundary) or the short-edge harmonic region with clearly worse SNR → an edge / fixed band caused by weaker probe light at the edge, and state that its SNR is clearly lower than the middle of the spectrum — do not call it scattering / second-order without that positional evidence. Only when negative delays exist.
-  - **Signals & assignment:** state signs relative to the pre-zero signal, never as the absolute sign of a raw number — above pre-zero = absorption increases (positive signal; likely excited-state absorption, ESA, or photoinduced absorption), below = absorption decreases (negative signal; likely ground-state bleach, GSB, or stimulated emission, SE). For the strongest `reliable=true` band give the range, sign and assignment possibility, peak wavelength + change relative to baseline + "在原始时间轴上约 X ps 达到最强" (never "信号在 X ps 出现"); apparent lifetime only when `reliable=true` (dominant τ, amplitude shares, called 表观时间常数, R² if useful). Mention other clear positive/negative bands with their sign and GSB/SE or ESA possibility; omit noisy poor candidates. If none is reliable, say so plainly.
-  - **Fit & correction note:** `kinetics` is a post-peak apparent screen; after fitted time constants add the correction sentence in the template (no time-zero / chirp correction, no IRF deconvolution, so the values are apparent time constants rather than intrinsic species lifetimes). Do not add unrelated generic caveats. When pixel changes exist without a coherent dynamic band, state that no credible dynamic signal was identified instead of calling the signal strength usable. Never add "ps" to footer metadata `Time Zero: 862`.
-
-## Offline preview notes
-
-The named preview HTML is fully offline (no network requests).
-
-- **TAS**: linked 2D heatmap + transient spectrum + kinetics. Click/drag the heatmap to set both cursors; drag a dashed line in a line card to move that cursor. Both mini cards support wheel zoom and drag-to-pan (Escape cancels a drag).
-- **Independent X/Y axis locks (line cards)**: a small icon-only padlock beside each axis title. Both closed (adaptive) by default; clicking opens/unlocks and freezes **only that axis** at its current range. Other clicks, cursor moves, zoom/pan and cross-panel updates still update the curve but leave the frozen axis unchanged; values outside a frozen Y range are clipped. Re-click to return to adaptive; "重置视图" restores both.
-- **Editable axis endpoints (all TAS plots)**: two endpoint inputs overlaid on the tick labels; click, type, press **Enter** to apply, **Escape** to cancel. The heatmap cursor still works while editing. Wavelength/time endpoints must stay inside the data bounds with min < max; color/signal endpoints only need min < max. Editing a line-card Y range fixes that Y axis (its Y padlock opens); editing X updates the visible range. For kinetics, time endpoints are in raw ps and are reprojected when switching log y / Linear. "重置视图" restores the default signal-focused spectrum window, full heatmap ranges, automatic 95th-percentile color scale and all adaptive axes/locks.
-- **TAS toolbar**: only "重置视图", "导出" and the brand action. There is no palette button and no auto/full color-scale button. The time-axis switch lives **only inside the kinetics card** as "log y" (lowercase, symlog, default) and "Linear"; it changes only that card, not the heatmap. "导出" saves the current transient spectrum and kinetics (in the kinetics card's current time scale) as SVG / 1200 dpi PNG / CSV, plus the current heatmap as a 1400×900 PNG. There are no background-subtraction, chirp, fitting, global-fit or pinned-spectrum controls.
-
-Surface Xplorer Version2 UFS files (Wavelength/nm, Time, dA/DA signal) are read directly by the offline TAS preview; unsupported UFS versions, time units, signal types or corrupt structures return an explicit error, and text wavelength × time matrices CSV/TSV/TXT remain supported. See `references/capabilities.md` for TAS capability boundaries.
+## 预览控件与导出
+- 游标默认落在主动态带峰（JSON `signalFocus`：`initialWavelength`、`initialTime`）；瞬态谱卡打开在该带波长窗（通常为带宽 ±15%，裁剪以排除固定/散射带），动力学卡用带峰波长；无合格动态带时游标用中间波长/首个非负时间。
+- 联动 2D 热图 + 瞬态谱 + 动力学：点击/拖拽热图同时设两个游标；在谱线卡拖虚线移动对应游标；两个小卡支持滚轮缩放与拖拽平移（Esc 取消拖拽）。
+- 线图可单独锁定 X/Y 轴：每个轴标题旁有锁图标，默认均自适应；点击解锁并只冻结该轴当前范围，其他操作仍更新曲线但不改冻结轴，越界值被裁剪；再点恢复自适应。
+- 全部 TAS 图的轴端点可编辑：刻度标签上叠加两个端点输入框，点击输入后 Enter 应用、Esc 取消；编辑时热图游标仍可用。波长/时间端点须在数据范围内且 min < max，色阶/信号端点只需 min < max；编辑线图 Y 范围会固定该 Y 轴（锁显示打开），编辑 X 更新可见范围；动力学时间端点为原始 ps，切换 log y / Linear 时重新映射。
+- 重置视图恢复默认信号聚焦谱窗、完整热图范围、95 百分位自动色阶及所有自适应轴/锁。
+- 工具栏只有“重置视图”、“导出”和官网入口；无调色板或自动/全量色阶按钮。时间轴切换只在动力学卡内：`log y`（小写，symlog，默认）与 `Linear`，只改该卡不改热图。
+- “导出”保存当前瞬态谱与动力学（按动力学卡当前时间刻度）为 SVG / 1200 dpi PNG / CSV，并导出当前热图为 1400×900 PNG。无背景扣除、啁啾、拟合、全局拟合或固定谱控件。
+- Surface Xplorer Version2 UFS（Wavelength/nm、Time、dA/DA）可直接读取；不支持版本、时间单位、信号类型或损坏结构明确报错，波长×时间文本矩阵 CSV/TSV/TXT 仍支持。能力边界见 `references/capabilities.md`。

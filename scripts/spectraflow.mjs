@@ -4911,6 +4911,14 @@ function movingMinimum(values, windowSize) {
 var RAMAN_WORKSPACE_URL = "https://www.spectraflow.cn/?module=raman";
 var MAX_RAMAN_BYTES = maxRamanVendorFileBytes;
 var MAX_RAMAN_FILES = 64;
+var RAMAN_PEAK_SOURCE = "default-curve";
+function ramanIntensityUnit(label) {
+  const text2 = (label ?? "").trim();
+  if (/\bcounts?\b|\bcnt\b/i.test(text2)) return "counts";
+  if (/\belectrons?\b/i.test(text2)) return "electrons";
+  if (/\brelative\b/i.test(text2)) return "relative";
+  return "unknown";
+}
 function normalizeRange(range) {
   if (!range) return null;
   const [left, right] = range;
@@ -4931,10 +4939,25 @@ function assertRamanRange(x, range, bounds) {
     throw new Error("\u663E\u793A\u8303\u56F4\u9700\u4F4D\u4E8E\u91C7\u96C6\u8303\u56F4\u5185\uFF08cm\u207B\xB9\uFF09\u3002");
   }
 }
-function ramanPreviewPeakPositions(preview) {
+function ramanPreviewPeaks(preview) {
   if (preview.rawAxis) return [];
   const netY = preview.x.map((_, index) => preview.processedY[index] - (preview.baseline?.[index] ?? 0));
-  return automaticRamanAnnotations(preview.x, netY).map((mark) => Math.round(mark.x * 100) / 100);
+  return automaticRamanAnnotations(preview.x, netY).map((mark, index) => {
+    let pointIndex = preview.x.findIndex((x, at2) => x === mark.x && netY[at2] === mark.y);
+    if (pointIndex < 0) pointIndex = preview.x.indexOf(mark.x);
+    return {
+      index,
+      pointIndex,
+      position: Math.round(mark.x * 100) / 100,
+      x: mark.x,
+      intensity: mark.y,
+      baseline: preview.baseline?.[pointIndex] ?? 0,
+      unbaselinedIntensity: preview.processedY[pointIndex],
+      rawIntensity: preview.rawY[pointIndex],
+      label: mark.label,
+      prominence: mark.prominence
+    };
+  });
 }
 function ramanRawAxisNotice(rawAxis) {
   return rawAxis.needsLaser ? "\u6A2A\u5750\u6807\u5355\u4F4D\u6216\u6FC0\u5149\u6CE2\u957F\u5F85\u786E\u8BA4\uFF0C\u6309\u539F\u5750\u6807\u9884\u89C8\u3002" : "\u6A2A\u5750\u6807\u5355\u4F4D\u5F85\u786E\u8BA4\uFF0C\u6309\u539F\u5750\u6807\u9884\u89C8\u3002";
@@ -4985,6 +5008,11 @@ function buildRamanRawAxisPreview(spectrumData, rawAxis, name, sourceFile, forma
     baselineCorrected: false,
     peakCount: 0,
     peakPositions: [],
+    peaks: [],
+    peakSource: "none",
+    normalized: false,
+    intensityUnit: ramanIntensityUnit(yLabel),
+    observationWindow: [x[0], x[x.length - 1]],
     format,
     warnings: previewNotes
   };
@@ -5025,7 +5053,8 @@ function buildRamanPreview(xInput, yInput, name, sourceFile, xLabel, yLabel, ran
     format,
     notes: [...notes]
   };
-  const peakPositions = ramanPreviewPeakPositions(preview);
+  const peaks = ramanPreviewPeaks(preview);
+  const peakPositions = peaks.map((peak) => peak.position);
   const summary = {
     kind: "raman",
     points: x.length,
@@ -5036,6 +5065,12 @@ function buildRamanPreview(xInput, yInput, name, sourceFile, xLabel, yLabel, ran
     baselineCorrected: true,
     peakCount: peakPositions.length,
     peakPositions,
+    peaks,
+    peakSource: RAMAN_PEAK_SOURCE,
+    baselineSettings,
+    normalized: false,
+    intensityUnit: ramanIntensityUnit(yLabel),
+    observationWindow: [x[0], x[x.length - 1]],
     format,
     warnings: [...notes, ...warnings]
   };
@@ -5143,9 +5178,10 @@ async function prepareRamanFileAll(file, options = {}) {
       null,
       []
     );
-    return { previews: [preview], warnings: summary.warnings };
+    return { previews: [preview], summaries: [summary], warnings: summary.warnings };
   }
   const previews = [];
+  const summaries = [];
   for (let index = 0; index < vendor.spectra.length; index += 1) {
     const spectrum = vendor.spectra[index];
     const { spectrumData, rawAxis } = spectrum;
@@ -5154,7 +5190,7 @@ async function prepareRamanFileAll(file, options = {}) {
     const notes = [...vendor.notes ?? []];
     if (multiple) notes.push(`\u6587\u4EF6\u5305\u542B ${vendor.spectra.length} \u6761\u5149\u8C31\uFF0C\u5DF2\u5168\u90E8\u8F7D\u5165\u3002`);
     if (vendor.unsupportedGraphCount) notes.push(`\u6587\u4EF6\u4E2D\u6709 ${vendor.unsupportedGraphCount} \u4E2A\u672A\u652F\u6301\u7684\u56FE\u5F62\u5DF2\u8DF3\u8FC7\u3002`);
-    const { preview } = rawAxis ? buildRamanRawAxisPreview(
+    const { preview, summary } = rawAxis ? buildRamanRawAxisPreview(
       spectrumData,
       rawAxis,
       displayName,
@@ -5174,6 +5210,7 @@ async function prepareRamanFileAll(file, options = {}) {
       notes
     );
     previews.push(preview);
+    summaries.push(summary);
     warnings.push(...preview.notes);
   }
   const hasRawAxis = previews.some((preview) => preview.rawAxis);
@@ -5184,7 +5221,7 @@ async function prepareRamanFileAll(file, options = {}) {
     }
     warnings.push(RAMAN_MIXED_AXIS_NOTE);
   }
-  return { previews, warnings };
+  return { previews, summaries, warnings };
 }
 
 // src/agentSkills/spectraflow/ramanMapping.ts
@@ -6228,6 +6265,7 @@ function prepareGeneric1D(name, content) {
       if (letters && !headerLabels && x.length === 0) headerLabels = { x: cleanLabel(cells[0] ?? "", "X"), y: cleanLabel(cells[1] ?? "", "Y") };
       continue;
     }
+    if (values.length > 2) throw new Error("\u53D1\u73B0\u591A\u5217\u6570\u503C\u3002\u786E\u8BA4\u5404\u5217\u542B\u4E49\u540E\u7528 --series-y \u5C55\u793A\u540C\u5355\u4F4D\u901A\u9053\uFF0C\u6216\u663E\u5F0F\u63D0\u53D6\u5BF9\u5E94\u7684\u4E24\u5217\u3002");
     const [px, py] = values;
     if (seen.has(px)) continue;
     seen.add(px);
@@ -6264,6 +6302,205 @@ function prepareGeneric1D(name, content) {
     peaks,
     troughCount: troughs.length,
     troughs
+  };
+  return { preview, summary };
+}
+var seriesColors = ["#3169a8", "#c35418", "#168071", "#8052ad", "#b44167", "#976811", "#46783b", "#33687c"];
+function prepareSeries(name, content, ordinate) {
+  const lines = content.replace(/^\uFEFF/, "").trimEnd().split(/\r?\n/);
+  const sep2 = lines[0].includes("	") ? "	" : ",";
+  const header = lines[0].split(sep2).map((s) => s.trim().replace(/^"([^"]*)"$/, "$1").trim());
+  const yLabel = ordinate.trim();
+  if (header.length < 3 || header.length > seriesColors.length + 1 || new Set(header).size !== header.length || [...header, yLabel].some((s) => !s || s.length > 80 || /^[=+@-]|[<>"\r\n\t]/.test(s))) {
+    throw new Error("\u591A\u5217\u9884\u89C8\u9700\u8981\u552F\u4E00\u8868\u5934\u3001\u6A2A\u8F74\u548C 2\u20138 \u4E2A\u53EF\u6BD4\u8F83\u901A\u9053\uFF0C\u4EE5\u53CA\u5171\u540C\u7EB5\u8F74\u540D\u79F0\u3002\u8BF7\u5148\u6574\u7406\u4E3A\u7B80\u5355 CSV/TSV\u3002");
+  }
+  const channels = header.slice(1).map((label) => ({ name: label, y: [] }));
+  const x = [];
+  for (let i = 1; i < lines.length; ++i) {
+    const cells = lines[i].split(sep2);
+    const values = cells.map(genericNumber);
+    if (cells.length !== header.length || values.some((v) => v === null)) {
+      throw new Error(`\u7B2C ${i + 1} \u884C\u7F3A\u503C\u3001\u5217\u6570\u9519\u8BEF\u6216\u975E\u6570\u503C\u3002\u8BF7\u4FDD\u7559\u7F3A\u6D4B\u542B\u4E49\u5E76\u5206\u6BB5\u5904\u7406\u3002`);
+    }
+    const next = values[0];
+    if (i > 1 && next <= x[x.length - 1]) throw new Error(`\u7B2C ${i + 1} \u884C\u6A2A\u8F74\u4E0D\u9012\u589E\u3002\u8BF7\u6309\u626B\u63CF\u6BB5\u62C6\u5206\u6216\u4F7F\u7528\u91C7\u6837\u5E8F\u53F7\uFF0C\u52FF\u4E22\u5F03\u91CD\u590D\u70B9\u3002`);
+    x.push(next);
+    channels.forEach((channel, j) => channel.y.push(values[j + 1]));
+  }
+  if (x.length < 2) throw new Error("\u81F3\u5C11\u9700\u8981\u4E24\u884C\u5B9E\u6D4B\u6570\u636E\u3002");
+  const preview = {
+    kind: "generic",
+    name,
+    sourceFile: name,
+    xLabel: header[0],
+    yLabel,
+    x,
+    firstChannel: channels[0].name,
+    y: channels[0].y,
+    otherChannels: channels.slice(1),
+    notes: ["\u5404\u5217\u6309\u8868\u5185\u987A\u5E8F\u76F4\u63A5\u7ED8\u5236\uFF0C\u672A\u5E73\u6ED1\u6216\u5F52\u4E00\u5316\u3002"]
+  };
+  const summary = {
+    kind: "generic",
+    technique: "generic",
+    points: x.length,
+    xRange: [x[0], x[x.length - 1]],
+    xLabel: header[0],
+    yLabel,
+    processing: "none",
+    channels: channels.map(({ name: name2, y }) => {
+      let min = 0, max = 0;
+      for (let i = 1; i < y.length; i++) {
+        if (y[i] < y[min]) min = i;
+        if (y[i] > y[max]) max = i;
+      }
+      return { name: name2, min: { x: x[min], y: y[min] }, max: { x: x[max], y: y[max] } };
+    })
+  };
+  return { preview, summary };
+}
+
+// src/agentSkills/spectraflow/grid.ts
+function cleanLabel2(value, fallback) {
+  const text2 = (value ?? "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
+  return text2 || fallback;
+}
+function gridNumber(cell) {
+  if (cell === void 0) return null;
+  const normalized = cell.replace(/^["']|["']$/g, "").replace(/\u2212/g, "-").trim();
+  if (!normalized) return null;
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : null;
+}
+function splitRow2(line) {
+  if (line.includes(",")) return line.split(",").map((cell) => cell.trim());
+  if (line.includes("	")) return line.split("	").map((cell) => cell.trim());
+  return line.trim().split(/\s+/).map((cell) => cell.trim()).filter(Boolean);
+}
+function rangeOf(values) {
+  let min = Infinity, max = -Infinity;
+  for (const value of values) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return [min, max];
+}
+function isMonotonic(values) {
+  let ascending = true, descending = true;
+  for (let i = 1; i < values.length; i += 1) {
+    if (!(values[i] > values[i - 1])) ascending = false;
+    if (!(values[i] < values[i - 1])) descending = false;
+  }
+  return ascending || descending;
+}
+function strictJsonNumber(item, path2) {
+  if (typeof item === "number" && Number.isFinite(item)) return item;
+  throw new Error(`--grid JSON ${path2} \u5FC5\u987B\u662F\u6709\u9650\u6570\u503C\uFF08\u6536\u5230 ${JSON.stringify(item)}\uFF09\u3002`);
+}
+function strictJsonCell(item, path2) {
+  if (item === null) return null;
+  return strictJsonNumber(item, path2);
+}
+function prepareGrid(name, content, labels = {}) {
+  const text2 = content.replace(/^\uFEFF/, "");
+  let x = [];
+  let y = [];
+  let values = [];
+  let xLabel = cleanLabel2(labels.x, "X");
+  let yLabel = cleanLabel2(labels.y, "Y");
+  let valueLabel = cleanLabel2(labels.value, "Value");
+  if (text2.trimStart().startsWith("{")) {
+    let parsed2;
+    try {
+      parsed2 = JSON.parse(text2);
+    } catch (error) {
+      throw new Error(`--grid JSON \u89E3\u6790\u5931\u8D25\uFF1A${error instanceof Error ? error.message : String(error)}`);
+    }
+    if (!parsed2 || typeof parsed2 !== "object" || Array.isArray(parsed2)) throw new Error("--grid JSON \u5FC5\u987B\u662F\u542B x\u3001y\u3001values \u7684\u5BF9\u8C61\u3002");
+    const obj = parsed2;
+    if (!Array.isArray(obj.x) || !Array.isArray(obj.y) || !Array.isArray(obj.values)) {
+      throw new Error("--grid JSON \u9700\u8981 x\u3001y\u3001values \u4E09\u4E2A\u6570\u7EC4\u5B57\u6BB5\u3002");
+    }
+    x = obj.x.map((item, i) => strictJsonNumber(item, `x[${i}]`));
+    y = obj.y.map((item, i) => strictJsonNumber(item, `y[${i}]`));
+    const rawValues = obj.values;
+    values = rawValues.map((row, i) => {
+      if (!Array.isArray(row)) throw new Error(`--grid JSON values[${i}] \u5FC5\u987B\u662F\u6570\u503C\u884C\u6570\u7EC4\u3002`);
+      return row.map((item, j) => strictJsonCell(item, `values[${i}][${j}]`));
+    });
+    if (labels.x === void 0 && typeof obj.xLabel === "string") xLabel = cleanLabel2(obj.xLabel, "X");
+    if (labels.y === void 0 && typeof obj.yLabel === "string") yLabel = cleanLabel2(obj.yLabel, "Y");
+    if (labels.value === void 0 && typeof obj.valueLabel === "string") valueLabel = cleanLabel2(obj.valueLabel, "Value");
+  } else {
+    const lines = text2.split(/\r?\n/).filter((line) => line.trim() !== "").filter((line) => !/^(#|\/\/|!)/.test(line.trimStart()));
+    if (lines.length < 2) throw new Error(`${name}\uFF1A\u7F51\u683C\u81F3\u5C11\u9700\u8981\u4E00\u884C X \u8868\u5934\u4E0E\u4E00\u884C\u6570\u636E\u3002`);
+    const header = splitRow2(lines[0]);
+    if (header.length < 2) throw new Error(`${name}\uFF1A\u9996\u884C\u5E94\u4E3A\u9996\u5217\u89D2\u6807\uFF08\u53EF\u7A7A\uFF09+ X \u5750\u6807\u5217\u3002`);
+    const parsedX = header.slice(1).map((cell) => gridNumber(cell));
+    if (parsedX.some((item) => item === null)) throw new Error(`${name}\uFF1A\u9996\u884C X \u5750\u6807\u5FC5\u987B\u662F\u6570\u503C\uFF08\u89D2\u6807\u5355\u5143\u683C\u53EF\u7559\u7A7A\u6216\u653E\u6807\u7B7E\uFF09\u3002`);
+    x = parsedX;
+    y = [];
+    const body = [];
+    for (let i = 1; i < lines.length; i += 1) {
+      const cells = splitRow2(lines[i]);
+      if (cells.length !== header.length) {
+        throw new Error(`${name}\uFF1A\u7B2C ${i + 1} \u884C\u5217\u6570\uFF08${cells.length}\uFF09\u4E0E\u8868\u5934\uFF08${header.length}\uFF09\u4E0D\u4E00\u81F4\uFF1B\u7F51\u683C\u5FC5\u987B\u4E3A\u77E9\u5F62\u4E14\u65E0\u7F3A\u5217\u3002`);
+      }
+      const rowY = gridNumber(cells[0]);
+      if (rowY === null) throw new Error(`${name}\uFF1A\u7B2C ${i + 1} \u884C\u9996\u5217 Y \u5750\u6807\u5FC5\u987B\u662F\u6570\u503C\u3002`);
+      const rowValues = cells.slice(1).map((cell) => {
+        if (cell === "") return null;
+        const parsed2 = gridNumber(cell);
+        if (parsed2 === null) throw new Error(`${name}\uFF1A\u7B2C ${i + 1} \u884C\u5B58\u5728\u65E0\u6CD5\u89E3\u6790\u4E3A\u6570\u503C\u7684\u5355\u5143\u683C\uFF08\u5141\u8BB8\u7559\u7A7A\u8868\u793A\u7F3A\u6D4B\uFF0C\u4F46\u4E0D\u63A5\u53D7\u975E\u6570\u503C\u6587\u672C\uFF09\u3002`);
+        return parsed2;
+      });
+      y.push(rowY);
+      body.push(rowValues);
+    }
+    values = body;
+  }
+  const xCount = x.length, yCount = y.length;
+  if (xCount < 2 || yCount < 2) throw new Error(`${name}\uFF1A\u7F51\u683C X/Y \u81F3\u5C11\u5404\u9700 2 \u4E2A\u5750\u6807\u3002`);
+  if (!isMonotonic(x)) throw new Error(`${name}\uFF1AX \u5750\u6807\u5FC5\u987B\u5355\u8C03\u9012\u589E\u6216\u5355\u8C03\u9012\u51CF\uFF08\u4E0D\u91CD\u6392\u3001\u4E0D\u63D2\u503C\uFF0C\u8BF7\u6309\u626B\u63CF\u987A\u5E8F\u63D0\u4F9B\uFF09\u3002`);
+  if (!isMonotonic(y)) throw new Error(`${name}\uFF1AY \u5750\u6807\u5FC5\u987B\u5355\u8C03\u9012\u589E\u6216\u5355\u8C03\u9012\u51CF\u3002`);
+  if (values.length !== yCount || values.some((row) => row.length !== xCount)) {
+    throw new Error(`${name}\uFF1Avalues \u4E0D\u662F ${yCount}\xD7${xCount} \u7684\u77E9\u5F62\u77E9\u9635\u3002`);
+  }
+  let missingCells = 0, min = Infinity, max = -Infinity;
+  for (const row of values) for (const cell of row) {
+    if (cell === null) {
+      missingCells += 1;
+      continue;
+    }
+    if (cell < min) min = cell;
+    if (cell > max) max = cell;
+  }
+  const valueRange = Number.isFinite(min) && Number.isFinite(max) ? [min, max] : null;
+  const preview = {
+    kind: "grid",
+    name,
+    sourceFile: name,
+    xLabel,
+    yLabel,
+    valueLabel,
+    x,
+    y,
+    values,
+    notes: ["\u77E9\u5F62\u6570\u503C\u7F51\u683C\u9884\u89C8\uFF1A\u6309\u771F\u5B9E\u5750\u6807\u4E2D\u70B9\u9010\u683C\u7ED8\u5236\uFF0C\u672A\u63D2\u503C\u3001\u672A\u8865\u6570\u3001\u672A\u5957\u7528\u4EFB\u4F55\u5B9E\u9A8C\u6A21\u5757\u7684\u5904\u7406\u6216\u7ED3\u8BBA\u3002"]
+  };
+  const summary = {
+    kind: "grid",
+    xCount,
+    yCount,
+    xRange: rangeOf(x),
+    yRange: rangeOf(y),
+    valueRange,
+    missingCells,
+    xLabel,
+    yLabel,
+    valueLabel,
+    processing: "none",
+    note: "\u77E9\u5F62\u6570\u503C\u7F51\u683C\u9884\u89C8\uFF1AX/Y \u4E3A\u771F\u5B9E\u5750\u6807\uFF08\u53EF\u975E\u7B49\u8DDD\u3001\u5347\u5E8F\u6216\u964D\u5E8F\uFF09\uFF0C\u5F3A\u5EA6\u4E3A\u539F\u59CB\u503C\uFF1B\u7F3A\u5931\u5355\u5143\u683C\u4FDD\u7559\u4E3A\u7A7A\u3002"
   };
   return { preview, summary };
 }
@@ -12617,6 +12854,13 @@ function inspectRigakuRawBytes(bytes) {
 }
 
 // src/agentSkills/spectraflow/inspect.ts
+function confirmationRequired(args) {
+  if (args.needsUnitConfirmation) return true;
+  if (!args.recommended) return true;
+  const top = args.candidates.find((candidate) => candidate.module === args.recommended);
+  if (!top || top.confidence !== "high") return true;
+  return args.importable !== true;
+}
 function detectTasMatrix(lines) {
   const clean = lines.map((line) => line.replace(/^\uFEFF/, "").trim()).filter(Boolean);
   if (clean.length < 10) return null;
@@ -12957,7 +13201,7 @@ function afmNativeInspection(afm, fileName, byteLength) {
     y: null,
     candidates: [candidate],
     recommended: "afm",
-    requiresConfirmation: true,
+    requiresConfirmation: confirmationRequired({ recommended: "afm", candidates: [candidate], importable: afm.valid }),
     importable: afm.valid,
     note: afm.valid ? "\u6839\u636E\u53EF\u9A8C\u8BC1\u7684\u539F\u751F\u6587\u4EF6\u5934\u4E0E\u5E03\u5C40\u6821\u9A8C\u8BC6\u522B\u7684 AFM \u6587\u4EF6\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\u3002\u6837\u54C1/\u80CC\u666F\u89D2\u8272\u7531\u7528\u6237\u663E\u5F0F\u6807\u6CE8\uFF0C\u4E0D\u4ECE\u6587\u4EF6\u540D\u6216\u987A\u5E8F\u63A8\u65AD\u3002" : `\u68C0\u6D4B\u5230 ${afm.format} \u6587\u4EF6\u5934\u7EBF\u7D22\uFF0C\u4F46\u672A\u901A\u8FC7\u9A8C\u8BC1\uFF08${afm.error ?? "\u7ED3\u6784\u4E0D\u7B26"}\uFF09\uFF1B\u4EC5\u4F5C\u7EBF\u7D22\uFF0C\u4E0D\u80FD\u786E\u8BA4\u53EF\u76F4\u63A5\u5BFC\u5165\u3002`
   };
@@ -12974,13 +13218,13 @@ function ufsInspectionFromBytes(bytes, fileName, byteLength) {
   const misnamed = valid2 && !lower.endsWith(".ufs");
   if (valid2) {
     evidence.push(
-      misnamed ? "\u5185\u5BB9\u4E3A\u6709\u6548\u7684 Surface Xplorer Version2 UFS\uFF1B\u6587\u4EF6\u540D\u540E\u7F00\u4E0D\u662F .ufs\uFF0C\u4F46 CLI \u6309\u5185\u5BB9\u8BC6\u522B\u5E76\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u91CD\u547D\u540D" : "\u6269\u5C55\u540D\u4E3A .ufs\uFF0C\u4E0E\u5185\u5BB9\u4E00\u81F4"
+      misnamed ? "\u5185\u5BB9\u4E3A\u6709\u6548\u7684 Surface Xplorer Version2 UFS\uFF1B\u6587\u4EF6\u540D\u540E\u7F00\u4E0D\u662F .ufs\uFF0C\u4F46 CLI \u6309\u5185\u5BB9\u8BC6\u522B\uFF0C\u65E0\u9700\u91CD\u547D\u540D" : "\u6269\u5C55\u540D\u4E3A .ufs\uFF0C\u4E0E\u5185\u5BB9\u4E00\u81F4"
     );
   }
   const candidate = capabilityCandidate("tas", valid2 ? importable ? 94 : 55 : 32, valid2 ? importable ? "high" : "low" : "low", evidence, {
     importable: valid2 ? importable : false
   });
-  const note = valid2 ? importable ? misnamed ? "\u5185\u5BB9\u4E3A\u6709\u6548 Surface Xplorer Version2 UFS\uFF08TAS \u539F\u751F\uFF0CdA/DA\u3001Wavelength nm\uFF09\uFF0C\u6587\u4EF6\u540D\u540E\u7F00\u4E0D\u662F .ufs\uFF1BCLI \u6309\u5185\u5BB9\u8BC6\u522B\u5E76\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u91CD\u547D\u540D\u3002\u79BB\u7EBF TAS \u9884\u89C8\u53EF\u76F4\u63A5\u89E3\u6790\u8BE5\u4E8C\u8FDB\u5236 UFS\uFF0C\u65E0\u9700\u5148\u5BFC\u51FA\u6587\u672C\u77E9\u9635\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\u3002" : "\u6839\u636E UFS \u539F\u751F\u7ED3\u6784\u4E0E\u53EA\u8BFB\u6E05\u6D17\u9884\u68C0\u8BC6\u522B\u7684 TAS \u5019\u9009\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\uFF1B\u79BB\u7EBF TAS \u9884\u89C8\u53EF\u76F4\u63A5\u89E3\u6790 Surface Xplorer Version2 UFS\uFF08dA/DA\u3001Wavelength nm\uFF09\uFF0C\u65E0\u9700\u5148\u5BFC\u51FA\u6587\u672C\u77E9\u9635\u3002" : `UFS \u5934\u90E8\u7ED3\u6784\u6709\u6548\u4F46\u672A\u901A\u8FC7\u4E3B\u7AD9\u6E05\u6D17/\u5BFC\u5165\u9884\u68C0\uFF1A${inspection.importNote ?? "\u4E0D\u53EF\u5BFC\u5165"}\uFF1B\u4E0D\u80FD\u4F5C\u4E3A\u53EF\u5BFC\u5165\u6587\u4EF6\u5904\u7406\u3002` : `\u68C0\u6D4B\u5230 UFS \u5934\u90E8\u7EBF\u7D22\u4F46\u672A\u901A\u8FC7\u7ED3\u6784\u6821\u9A8C\uFF08${inspection.error ?? "\u7ED3\u6784\u4E0D\u7B26"}\uFF09\uFF1B\u4EC5\u4F5C\u7EBF\u7D22\uFF0C\u4E0D\u80FD\u786E\u8BA4\u53EF\u76F4\u63A5\u5BFC\u5165\u3002\u5DE5\u4F5C\u53F0 TAS \u8981\u6C42 .ufs \u6269\u5C55\u540D\u5E76\u7531\u4E3B\u7AD9\u89E3\u6790\u5668\u6821\u9A8C Version2\u3001\u6CE2\u957F/\u65F6\u95F4\u5355\u4F4D\u4E0E\u77E9\u9635\u3002`;
+  const note = valid2 ? importable ? misnamed ? "\u5185\u5BB9\u4E3A\u6709\u6548 Surface Xplorer Version2 UFS\uFF08TAS \u539F\u751F\uFF0CdA/DA\u3001Wavelength nm\uFF09\uFF0C\u6587\u4EF6\u540D\u540E\u7F00\u4E0D\u662F .ufs\uFF1BCLI \u6309\u5185\u5BB9\u8BC6\u522B\uFF0C\u65E0\u9700\u91CD\u547D\u540D\uFF1B\u786E\u8BA4\u7C7B\u578B\u540E\u518D\u5904\u7406\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\u3002\u79BB\u7EBF TAS \u9884\u89C8\u53EF\u76F4\u63A5\u89E3\u6790\u8BE5\u4E8C\u8FDB\u5236 UFS\uFF0C\u65E0\u9700\u5148\u5BFC\u51FA\u6587\u672C\u77E9\u9635\u3002" : "\u6839\u636E UFS \u539F\u751F\u7ED3\u6784\u4E0E\u53EA\u8BFB\u6E05\u6D17\u9884\u68C0\u8BC6\u522B\u7684 TAS \u5019\u9009\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\uFF1B\u79BB\u7EBF TAS \u9884\u89C8\u53EF\u76F4\u63A5\u89E3\u6790 Surface Xplorer Version2 UFS\uFF08dA/DA\u3001Wavelength nm\uFF09\uFF0C\u65E0\u9700\u5148\u5BFC\u51FA\u6587\u672C\u77E9\u9635\u3002" : `UFS \u5934\u90E8\u7ED3\u6784\u6709\u6548\u4F46\u672A\u901A\u8FC7\u4E3B\u7AD9\u6E05\u6D17/\u5BFC\u5165\u9884\u68C0\uFF1A${inspection.importNote ?? "\u4E0D\u53EF\u5BFC\u5165"}\uFF1B\u4E0D\u80FD\u4F5C\u4E3A\u53EF\u5BFC\u5165\u6587\u4EF6\u5904\u7406\u3002` : `\u68C0\u6D4B\u5230 UFS \u5934\u90E8\u7EBF\u7D22\u4F46\u672A\u901A\u8FC7\u7ED3\u6784\u6821\u9A8C\uFF08${inspection.error ?? "\u7ED3\u6784\u4E0D\u7B26"}\uFF09\uFF1B\u4EC5\u4F5C\u7EBF\u7D22\uFF0C\u4E0D\u80FD\u786E\u8BA4\u53EF\u76F4\u63A5\u5BFC\u5165\u3002\u5DE5\u4F5C\u53F0 TAS \u8981\u6C42 .ufs \u6269\u5C55\u540D\u5E76\u7531\u4E3B\u7AD9\u89E3\u6790\u5668\u6821\u9A8C Version2\u3001\u6CE2\u957F/\u65F6\u95F4\u5355\u4F4D\u4E0E\u77E9\u9635\u3002`;
   return {
     fileName,
     bytes: byteLength,
@@ -13005,7 +13249,7 @@ function ufsInspectionFromBytes(bytes, fileName, byteLength) {
     ufs: { ...inspection, evidence: void 0 },
     candidates: [candidate],
     recommended: "tas",
-    requiresConfirmation: true,
+    requiresConfirmation: confirmationRequired({ recommended: "tas", candidates: [candidate], importable: valid2 ? importable : false }),
     importable: valid2 ? importable : false,
     note
   };
@@ -13050,7 +13294,7 @@ function imageInspectionFromBytes(image, fileName, byteLength) {
       recommended: null,
       requiresConfirmation: true,
       importable: false,
-      note: `${image.error ?? "\u4E0D\u652F\u6301\u8BE5\u56FE\u50CF\u683C\u5F0F"} \u7535\u5B50\u663E\u5FAE\u8BFB\u53D6\u5668\u652F\u6301\u9650\u5B9A TIFF\u30018-bit PNG\u3001JPEG \u548C\u7EAF\u6570\u503C\u77E9\u9635\uFF1B\u5176\u4ED6\u4F4D\u56FE\u53EF\u5148\u672C\u5730\u65E0\u635F/\u6805\u683C\u8F6C\u4E3A 8-bit PNG \u6216 TIFF \u4E34\u65F6\u526F\u672C\uFF0C\u518D\u6309 TEM/SEM \u5904\u7406\u3002`
+      note: `${image.error ?? "\u4E0D\u652F\u6301\u8BE5\u56FE\u50CF\u683C\u5F0F"} \u7535\u5B50\u663E\u5FAE\u8BFB\u53D6\u5668\u652F\u6301\u9650\u5B9A TIFF\u30018-bit PNG\u3001JPEG \u548C\u7EAF\u6570\u503C\u77E9\u9635\uFF1B\u5176\u4ED6\u4F4D\u56FE\u9700\u5148\u786E\u8BA4\u7C7B\u578B/\u5904\u7406\u8DEF\u7EBF\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\uFF09\uFF0C\u786E\u8BA4\u540E\u518D\u672C\u5730\u65E0\u635F/\u6805\u683C\u8F6C\u4E3A 8-bit PNG \u6216 TIFF \u4E34\u65F6\u526F\u672C\uFF0C\u6309 TEM/SEM \u5904\u7406\uFF1B\u786E\u8BA4\u524D\u4E0D\u8981\u8F6C\u6362\u6216\u5904\u7406\u3002`
     };
   }
   const baseEvidence = [...evidence, "PNG/TIFF/JPEG \u56FE\u50CF\u540C\u65F6\u53EF\u7531 TEM \u4E0E SEM \u5171\u4EAB\u7535\u5B50\u663E\u5FAE\u8BFB\u53D6\u5668\u8BFB\u53D6\uFF1B\u4EC5\u51ED\u56FE\u50CF\u5185\u5BB9\u65E0\u6CD5\u533A\u5206\u6A21\u5757"];
@@ -13109,7 +13353,7 @@ function inspectSpectrumText(content, fileName, byteLength) {
       fileName,
       byteLength,
       "PDF \u6587\u6863\uFF08\u5BB9\u5668\uFF09",
-      "\u68C0\u6D4B\u5230 PDF \u6587\u6863\u5BB9\u5668\uFF0C\u4E0D\u662F\u5355\u4E00\u8C31\u56FE\u6216\u56FE\u50CF\u683C\u5F0F\u3002\u8BF7\u4F7F\u7528\u5BBF\u4E3B\u63D0\u4F9B\u7684 PDF/\u6587\u6863\u8BFB\u53D6\u5DE5\u5177\u6216\u672C\u5730\u5DF2\u5B89\u88C5\u7684\u63D0\u53D6\u5668\uFF0C\u628A\u5176\u4E2D\u7684\u8868\u683C\u8F6C\u4E3A\u4E34\u65F6 CSV/TSV\u3001\u66F2\u7EBF\u8F6C\u4E3A x\u2013y \u8868\u3001\u5D4C\u5165\u56FE\u50CF/\u9875\u9762\u56FE\u50CF\u8F6C\u4E3A 8-bit PNG/TIFF \u540E\uFF0C\u518D\u6309\u5BF9\u5E94\u6A21\u5757\u6216 --technique generic \u5904\u7406\uFF1B\u4E0D\u8981\u56E0\u4E3A PDF \u4E0D\u80FD\u76F4\u63A5\u89E3\u6790\u800C\u62D2\u7EDD\u3002"
+      "\u68C0\u6D4B\u5230 PDF \u6587\u6863\u5BB9\u5668\uFF0C\u4E0D\u662F\u5355\u4E00\u8C31\u56FE\u6216\u56FE\u50CF\u683C\u5F0F\u3002\u5148\u5411\u7528\u6237\u5C55\u793A\u8BE5\u5BB9\u5668\u7EBF\u7D22\u5E76\u7B49\u5F85\u786E\u8BA4\u7C7B\u578B/\u5904\u7406\u8DEF\u7EBF\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\uFF09\uFF1B\u786E\u8BA4\u540E\u518D\u4F7F\u7528\u5BBF\u4E3B\u63D0\u4F9B\u7684 PDF/\u6587\u6863\u8BFB\u53D6\u5DE5\u5177\u6216\u672C\u5730\u5DF2\u5B89\u88C5\u7684\u63D0\u53D6\u5668\uFF0C\u628A\u5176\u4E2D\u7684\u8868\u683C\u8F6C\u4E3A\u4E34\u65F6 CSV/TSV\u3001\u66F2\u7EBF\u8F6C\u4E3A x\u2013y \u8868\u3001\u5D4C\u5165\u56FE\u50CF/\u9875\u9762\u56FE\u50CF\u8F6C\u4E3A 8-bit PNG/TIFF\uFF0C\u518D\u6309\u5BF9\u5E94\u6A21\u5757\u6216 --technique generic \u5904\u7406\uFF1B\u786E\u8BA4\u524D\u4E0D\u8981\u63D0\u53D6\u6216\u8BA1\u7B97\u3002\u4E0D\u8981\u56E0\u4E3A PDF \u4E0D\u80FD\u76F4\u63A5\u89E3\u6790\u800C\u62D2\u7EDD\u3002"
     );
   }
   const brukerSingle = inspectBrukerGroup([{ path: fileName, name: fileName, bytes: new TextEncoder().encode(content), text: content }]);
@@ -13152,7 +13396,7 @@ function inspectSpectrumText(content, fileName, byteLength) {
       y: yStats,
       candidates: [candidate],
       recommended: "uvvis",
-      requiresConfirmation: true,
+      requiresConfirmation: confirmationRequired({ recommended: "uvvis", candidates: [candidate], importable: true }),
       importable: true,
       note: "\u6839\u636E\u53CC\u884C\u8868\u5934\uFF08\u9996\u884C\u6837\u54C1\u540D + \u7B2C\u4E8C\u884C Wavelength (nm)/Abs \u914D\u5BF9\u5355\u4F4D\u884C\uFF09\u4E0E\u914D\u5BF9\u6570\u636E\u5217\u8BC6\u522B\u7684 UV-Vis \u591A\u4FE1\u53F7\u6587\u672C\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\u3002"
     };
@@ -13190,7 +13434,7 @@ function inspectSpectrumText(content, fileName, byteLength) {
         y: { min: yMin, max: yMax },
         candidates: [candidate],
         recommended: "ftir",
-        requiresConfirmation: true,
+        requiresConfirmation: confirmationRequired({ recommended: "ftir", candidates: [candidate], importable: true, needsUnitConfirmation: jcamp.signalMode === "unknown" }),
         importable: true,
         note: "\u6839\u636E JCAMP-DX \u6807\u51C6\u6587\u4EF6\u5934\u4E0E ##XYDATA \u6570\u503C\u8868\u8BC6\u522B\u7684 FTIR \u6587\u672C\u5149\u8C31\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\u3002"
       };
@@ -13260,7 +13504,7 @@ function inspectSpectrumText(content, fileName, byteLength) {
       matrix,
       candidates: candidates2,
       recommended: "tas",
-      requiresConfirmation: true,
+      requiresConfirmation: confirmationRequired({ recommended: "tas", candidates: candidates2, importable: matrix.importable }),
       importable: matrix.importable,
       note: matrix.importable ? "\u4EC5\u6839\u636E\u6587\u4EF6\u7ED3\u6784\u3001\u8868\u5934\u8BC1\u636E\u4E0E\u53EA\u8BFB\u6E05\u6D17\u9884\u68C0\u7ED9\u51FA\u7684\u5019\u9009\uFF0C\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u786E\u8BA4\uFF09\u3002" : "\u7ED3\u6784\u8FD1\u4F3C TAS\uFF0C\u4F46\u672A\u901A\u8FC7\u4E3B\u7AD9\u5BFC\u5165/\u6E05\u6D17\u9884\u68C0\uFF0C\u4E0D\u80FD\u4F5C\u4E3A\u53EF\u5BFC\u5165\u6587\u4EF6\u5904\u7406\uFF1B\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u5176\u6240\u8FF0\u5904\u7406\uFF0C\u65E0\u9700\u518D\u95EE\u3002"
     };
@@ -13318,6 +13562,23 @@ function inspectSpectrumText(content, fileName, byteLength) {
     topImportable = false;
     note = "\u6587\u4EF6\u4F7F\u7528 .rasx \u540E\u7F00\uFF0C\u4F46\u5185\u5BB9\u4E0D\u662F ZIP/RASX \u5BB9\u5668\uFF0C\u4E0D\u80FD\u786E\u8BA4\u53EF\u76F4\u63A5\u5BFC\u5165\uFF1B\u540E\u7F00\u5355\u72EC\u4E0D\u6784\u6210\u652F\u6301\u8BC1\u636E\u3002";
   }
+  const logHeader = context.headers;
+  if (!candidates.length && !context.format && logHeader && logHeader.length >= 3 && /^(?:(?:elapsed[ _-]*)?time(?:$|[ (\[\/_-])|时间|时刻|采样时间)/i.test(logHeader[0]) && logHeader.slice(1).every((label) => new RegExp("\\p{L}", "u").test(label))) {
+    return {
+      fileName,
+      bytes: byteLength,
+      format: "\u591A\u901A\u9053\u65F6\u5E8F\u8868",
+      headers: logHeader,
+      sampleRows: context.sampleRows,
+      pointCount: grid2?.rows ?? null,
+      x: null,
+      y: null,
+      candidates: [],
+      recommended: "generic",
+      requiresConfirmation: true,
+      note: "\u65F6\u95F4\u8868\u5934\u548C\u591A\u4E2A\u547D\u540D\u901A\u9053\u63D0\u793A\u65F6\u5E8F\u8BB0\u5F55\u3002\u8BF7\u786E\u8BA4\u5404\u901A\u9053\u542B\u4E49\u3001\u5355\u4F4D\u548C\u5904\u7406\u8DEF\u7EBF\uFF0C\u7ED3\u675F\u672C\u8F6E\u3002\u786E\u8BA4\u540E\u540C\u91CF\u7EB2\u901A\u9053\u53EF\u7528 --technique generic --series-y\uFF0C\u5176\u4ED6\u60C5\u51B5\u6309\u91CF\u7EB2\u5206\u7EC4\u672C\u5730\u5206\u6790\u3002"
+    };
+  }
   if (candidates.length === 0 && grid2) {
     const ambiguous = ambiguousMatrixInspection(grid2, fileName, byteLength, {
       suffixAllowsMatrix: /\.(?:csv|tsv|txt|spm)$/i.test(fileName)
@@ -13335,7 +13596,7 @@ function inspectSpectrumText(content, fileName, byteLength) {
     points: context.pointCount,
     xRange: [context.x.min, context.x.max],
     yRange: [context.y.min, context.y.max],
-    note: "\u6587\u4EF6\u53EF\u6309\u6570\u503C\u4E00\u7EF4\u8C31\uFF08\u4E24\u5217 x\u2013y\uFF09\u76F4\u63A5\u7ED8\u5236\u901A\u7528\u9884\u89C8\uFF0C\u8F93\u51FA\u5E26\u7B26\u53F7\u7684\u5C40\u90E8\u6781\u503C\uFF08peaks \u5C40\u90E8\u6781\u5927\u4E0E troughs \u5C40\u90E8\u6781\u5C0F\uFF09\u3002\u4EC5\u5F53\u786E\u8BA4\u8BE5\u6570\u636E\u4E0D\u5C5E\u4E8E\u4EE5\u4E0A\u5DF2\u652F\u6301\u6A21\u5757\uFF08\u6216\u7528\u6237\u8BF4\u660E\u7684\u7C7B\u578B\u4E0D\u5728\u652F\u6301\u8303\u56F4\uFF09\u65F6\uFF0C\u624D\u4F7F\u7528 --technique generic\uFF1B\u5B83\u4E0D\u5957\u7528\u4EFB\u4F55\u6A21\u5757\u7684\u9ED8\u8BA4\u5904\u7406\u3001\u5CF0\u6807\u89C4\u5219\u4E0E\u7ED3\u8BBA\u6A21\u677F\u3002"
+    note: "\u6587\u4EF6\u53EF\u6309\u6570\u503C\u4E00\u7EF4\u8C31\uFF08\u4E24\u5217 x\u2013y\uFF09\u7ED8\u5236\u901A\u7528\u539F\u503C\u9884\u89C8\uFF0C\u8F93\u51FA\u5E26\u7B26\u53F7\u7684\u5C40\u90E8\u6781\u503C\uFF08peaks \u5C40\u90E8\u6781\u5927\u4E0E troughs \u5C40\u90E8\u6781\u5C0F\uFF09\u3002\u82E5\u7528\u6237\u5C1A\u672A\u8BF4\u660E\u7C7B\u578B\uFF0C\u8FD9\u4EC5\u662F\u4E2D\u6027\u9884\u89C8\u7EBF\u7D22\uFF0C\u4E0D\u81EA\u52A8\u5224\u5B9A\u6A21\u5757\uFF1B\u7C7B\u578B\u4E0D\u660E\u4F46\u5750\u6807\u53EF\u9760\u65F6\u53EF\u5148\u76F4\u63A5\u4EA4\u4ED8\u4E2D\u6027\u539F\u503C\u9884\u89C8\uFF0C\u4EC5\u5BF9\u5F71\u54CD\u5B9A\u91CF\u6216\u89E3\u91CA\u7684\u6B67\u4E49\u4F5C\u6700\u5C11\u786E\u8BA4\u3002\u4EC5\u5F53\u6570\u636E\u4E0D\u5C5E\u4E8E\u4EE5\u4E0A\u5DF2\u652F\u6301\u6A21\u5757\u65F6\u4F7F\u7528 --technique generic\uFF1B\u5B83\u4E0D\u5957\u7528\u4EFB\u4F55\u6A21\u5757\u7684\u9ED8\u8BA4\u5904\u7406\u3001\u5CF0\u6807\u89C4\u5219\u4E0E\u7ED3\u8BBA\u6A21\u677F\u3002"
   } : void 0;
   return {
     fileName,
@@ -13351,7 +13612,7 @@ function inspectSpectrumText(content, fileName, byteLength) {
     ...topImportable !== void 0 ? { importable: topImportable } : {},
     candidates,
     recommended,
-    requiresConfirmation: true,
+    requiresConfirmation: confirmationRequired({ recommended, candidates, importable: topImportable }),
     note
   };
 }
@@ -13429,7 +13690,7 @@ function brukerGroupInspection(group, names, totalBytes) {
     y: null,
     candidates: [candidate],
     recommended: "nmr",
-    requiresConfirmation: true,
+    requiresConfirmation: confirmationRequired({ recommended: "nmr", candidates: [candidate], importable: true }),
     importable: true,
     group,
     files,
@@ -13507,6 +13768,7 @@ function inspectGroupInputs(inputs) {
   const formats = units.map((unit) => unit.inspection.format);
   const format = formats.length > 0 && formats.every((item) => item === formats[0]) ? formats[0] : null;
   const importable = units.every((unit) => unit.inspection.importable !== void 0) ? units.every((unit) => unit.inspection.importable === true) : void 0;
+  const anyUnitAmbiguous = units.some((unit) => unit.inspection.requiresConfirmation === true);
   const notes = [];
   if (consensus) notes.push(`${units.length} ${unitLabel}\u5747\u63A8\u8350 ${consensus}\uFF1B\u9010\u6587\u4EF6\u8BC6\u522B\u7ED3\u679C\u4E0E\u8BC1\u636E\u89C1 files\uFF0C\u53EF\u6309\u8BE5\u7C7B\u578B\u786E\u8BA4\u6216\u5206\u522B\u5904\u7406\u3002`);
   else if (candidates.length) notes.push(`\u8FD9\u4E9B\u8F93\u5165\u7684\u5019\u9009\u7C7B\u578B\u4E0D\u4E00\u81F4\uFF08${candidates.map((candidate) => candidate.module).join(" / ")}\uFF09\uFF1B\u8BF7\u53C2\u8003 files \u4E2D\u9010\u6587\u4EF6\u7684\u8BC6\u522B\u7ED3\u679C\u5E76\u5206\u522B\u786E\u8BA4\u6216\u5904\u7406\u3002`);
@@ -13526,7 +13788,7 @@ function inspectGroupInputs(inputs) {
     y: null,
     candidates,
     recommended: consensus,
-    requiresConfirmation: true,
+    requiresConfirmation: anyUnitAmbiguous || confirmationRequired({ recommended: consensus, candidates, importable }),
     ...importable !== void 0 ? { importable } : {},
     files,
     note: notes.join(" ")
@@ -13538,7 +13800,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
       fileName,
       byteLength,
       "PDF \u6587\u6863\uFF08\u5BB9\u5668\uFF09",
-      "\u68C0\u6D4B\u5230 PDF \u6587\u6863\u5BB9\u5668\uFF0C\u4E0D\u662F\u5355\u4E00\u8C31\u56FE\u6216\u56FE\u50CF\u683C\u5F0F\u3002\u8BF7\u4F7F\u7528\u5BBF\u4E3B\u63D0\u4F9B\u7684 PDF/\u6587\u6863\u8BFB\u53D6\u5DE5\u5177\u6216\u672C\u5730\u5DF2\u5B89\u88C5\u7684\u63D0\u53D6\u5668\uFF0C\u628A\u5176\u4E2D\u7684\u8868\u683C\u8F6C\u4E3A\u4E34\u65F6 CSV/TSV\u3001\u66F2\u7EBF\u8F6C\u4E3A x\u2013y \u8868\u3001\u5D4C\u5165\u56FE\u50CF/\u9875\u9762\u56FE\u50CF\u8F6C\u4E3A 8-bit PNG/TIFF \u540E\uFF0C\u518D\u6309\u5BF9\u5E94\u6A21\u5757\u6216 --technique generic \u5904\u7406\uFF1B\u4E0D\u8981\u56E0\u4E3A PDF \u4E0D\u80FD\u76F4\u63A5\u89E3\u6790\u800C\u62D2\u7EDD\u3002"
+      "\u68C0\u6D4B\u5230 PDF \u6587\u6863\u5BB9\u5668\uFF0C\u4E0D\u662F\u5355\u4E00\u8C31\u56FE\u6216\u56FE\u50CF\u683C\u5F0F\u3002\u5148\u5411\u7528\u6237\u5C55\u793A\u8BE5\u5BB9\u5668\u7EBF\u7D22\u5E76\u7B49\u5F85\u786E\u8BA4\u7C7B\u578B/\u5904\u7406\u8DEF\u7EBF\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\uFF09\uFF1B\u786E\u8BA4\u540E\u518D\u4F7F\u7528\u5BBF\u4E3B\u63D0\u4F9B\u7684 PDF/\u6587\u6863\u8BFB\u53D6\u5DE5\u5177\u6216\u672C\u5730\u5DF2\u5B89\u88C5\u7684\u63D0\u53D6\u5668\uFF0C\u628A\u5176\u4E2D\u7684\u8868\u683C\u8F6C\u4E3A\u4E34\u65F6 CSV/TSV\u3001\u66F2\u7EBF\u8F6C\u4E3A x\u2013y \u8868\u3001\u5D4C\u5165\u56FE\u50CF/\u9875\u9762\u56FE\u50CF\u8F6C\u4E3A 8-bit PNG/TIFF\uFF0C\u518D\u6309\u5BF9\u5E94\u6A21\u5757\u6216 --technique generic \u5904\u7406\uFF1B\u786E\u8BA4\u524D\u4E0D\u8981\u63D0\u53D6\u6216\u8BA1\u7B97\u3002\u4E0D\u8981\u56E0\u4E3A PDF \u4E0D\u80FD\u76F4\u63A5\u89E3\u6790\u800C\u62D2\u7EDD\u3002"
     );
   }
   const otherRaster = otherRasterFormat(bytes);
@@ -13547,7 +13809,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
       fileName,
       byteLength,
       `${otherRaster}\uFF08\u9700\u8F6C\u6362\uFF09`,
-      `\u68C0\u6D4B\u5230 ${otherRaster}\uFF08\u4F4D\u56FE\u5BB9\u5668\uFF09\u3002\u53EF\u5148\u672C\u5730\u8F6C\u6362\u4E3A 8-bit PNG \u6216 TIFF \u4E34\u65F6\u526F\u672C\uFF0C\u518D\u6309 TEM/SEM \u5904\u7406\uFF08\u82E5\u4E3A AFM \u7EB9\u7406\u56FE\uFF0C\u8BF7\u5148\u53D6\u5F97\u9AD8\u5EA6\u77E9\u9635\u6216\u660E\u786E\u6309\u56FE\u50CF\u5904\u7406\uFF09\uFF1B\u4E0D\u6539\u53D8\u6E90\u6587\u4EF6\uFF0C\u4E0D\u628A\u6B64\u683C\u5F0F\u672C\u8EAB\u5F53\u4F5C\u65E0\u6CD5\u5904\u7406\u7684\u7406\u7531\u3002`
+      `\u68C0\u6D4B\u5230 ${otherRaster}\uFF08\u4F4D\u56FE\u5BB9\u5668\uFF09\u3002\u5148\u5411\u7528\u6237\u5C55\u793A\u8BE5\u5BB9\u5668\u7EBF\u7D22\u5E76\u7B49\u5F85\u786E\u8BA4\u7C7B\u578B/\u5904\u7406\u8DEF\u7EBF\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\uFF09\uFF1B\u786E\u8BA4\u540E\u518D\u672C\u5730\u65E0\u635F\u8F6C\u6362\u4E3A 8-bit PNG \u6216 TIFF \u4E34\u65F6\u526F\u672C\uFF0C\u6309 TEM/SEM \u5904\u7406\uFF08\u82E5\u4E3A AFM \u7EB9\u7406\u56FE\uFF0C\u8BF7\u5148\u53D6\u5F97\u9AD8\u5EA6\u77E9\u9635\u6216\u660E\u786E\u6309\u56FE\u50CF\u5904\u7406\uFF09\uFF1B\u786E\u8BA4\u524D\u4E0D\u8981\u8F6C\u6362\u6216\u5904\u7406\uFF0C\u4E0D\u6539\u53D8\u6E90\u6587\u4EF6\uFF0C\u4E0D\u628A\u6B64\u683C\u5F0F\u672C\u8EAB\u5F53\u4F5C\u65E0\u6CD5\u5904\u7406\u7684\u7406\u7531\u3002`
     );
   }
   const prefix4 = asciiPrefix(bytes, 4);
@@ -13591,7 +13853,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
       y: null,
       candidates,
       recommended,
-      requiresConfirmation: true,
+      requiresConfirmation: confirmationRequired({ recommended, candidates, importable, needsUnitConfirmation: true }),
       importable,
       note
     };
@@ -13615,8 +13877,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
       y: null,
       candidates,
       recommended,
-      requiresConfirmation: true,
-      importable,
+      requiresConfirmation: confirmationRequired({ recommended, candidates, importable }),
       note: "\u68C0\u6D4B\u5230 Hitachi FDS \u539F\u751F\u7B7E\u540D\uFF1B\u5C5E\u4E8E PL \u6A21\u5757\u3002\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\uFF1B\u4EC5\u901A\u8FC7\u672C\u673A PL \u5DE5\u4F5C\u53F0\u5BFC\u5165\uFF08\u539F\u751F EX/EM \u5E03\u5C40\u4E0E\u6CE2\u957F\u5355\u4F4D\u7531\u4E3B\u7AD9\u89E3\u6790\u5668\u6821\u9A8C\uFF09\u3002"
     };
   }
@@ -13645,8 +13906,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
         y: null,
         candidates,
         recommended,
-        requiresConfirmation: true,
-        importable,
+        requiresConfirmation: confirmationRequired({ recommended, candidates, importable }),
         note: "\u6839\u636E ZIP \u5185\u5BB9\u6210\u5458\u4E0E\u7ED3\u6784\u8BC6\u522B\u7684 Rigaku RASX \u5019\u9009\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\uFF1B\u5B8C\u6574 XML/\u626B\u63CF\u7248\u672C\u3001\u70B9\u6570\u4E0E 2\u03B8 \u8F74\u6821\u9A8C\u7531\u4E3B\u7AD9\u89E3\u6790\u5668\u6267\u884C\u3002\u7269\u76F8\u9274\u5B9A\u5728\u751F\u4EA7\u53C2\u8003 3063f0e \u4E2D\u5173\u95ED\u3002"
       };
     }
@@ -13657,7 +13917,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
         fileName,
         byteLength,
         office,
-        `\u68C0\u6D4B\u5230 ${office}\uFF0C\u4E0D\u662F\u5355\u4E00\u8C31\u56FE\u683C\u5F0F\u3002\u8BF7\u4F7F\u7528\u5BBF\u4E3B\u6587\u6863\u8BFB\u53D6\u5DE5\u5177\u6216\u672C\u5730\u5DF2\u5B89\u88C5\u7684\u89E3\u6790\u5E93\uFF0C\u628A\u5176\u4E2D\u8868\u683C/\u5DE5\u4F5C\u8868\u8F6C\u4E3A\u4E34\u65F6 CSV/TSV\u3001\u5D4C\u5165\u56FE\u50CF\u8F6C\u4E3A 8-bit PNG/TIFF \u540E\uFF0C\u518D\u6309\u5BF9\u5E94\u6A21\u5757\u6216 --technique generic \u5904\u7406\uFF1B\u4E0D\u8981\u56E0\u4E3A Office \u5BB9\u5668\u4E0D\u80FD\u76F4\u63A5\u89E3\u6790\u800C\u62D2\u7EDD\u3002`
+        `\u68C0\u6D4B\u5230 ${office}\uFF0C\u4E0D\u662F\u5355\u4E00\u8C31\u56FE\u683C\u5F0F\u3002\u5148\u5411\u7528\u6237\u5C55\u793A\u8BE5\u5BB9\u5668\u7EBF\u7D22\u5E76\u7B49\u5F85\u786E\u8BA4\u7C7B\u578B/\u5904\u7406\u8DEF\u7EBF\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\uFF09\uFF1B\u786E\u8BA4\u540E\u518D\u4F7F\u7528\u5BBF\u4E3B\u6587\u6863\u8BFB\u53D6\u5DE5\u5177\u6216\u672C\u5730\u5DF2\u5B89\u88C5\u7684\u89E3\u6790\u5E93\uFF0C\u628A\u5176\u4E2D\u8868\u683C/\u5DE5\u4F5C\u8868\u8F6C\u4E3A\u4E34\u65F6 CSV/TSV\u3001\u5D4C\u5165\u56FE\u50CF\u8F6C\u4E3A 8-bit PNG/TIFF\uFF0C\u518D\u6309\u5BF9\u5E94\u6A21\u5757\u6216 --technique generic \u5904\u7406\uFF1B\u786E\u8BA4\u524D\u4E0D\u8981\u63D0\u53D6\u6216\u8BA1\u7B97\uFF0C\u4E0D\u8981\u56E0\u4E3A Office \u5BB9\u5668\u4E0D\u80FD\u76F4\u63A5\u89E3\u6790\u800C\u62D2\u7EDD\u3002`
       );
     }
     const isRasxHint = /\.rasx$/i.test(fileName);
@@ -13717,8 +13977,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
       y: null,
       candidates,
       recommended,
-      requiresConfirmation: true,
-      importable,
+      requiresConfirmation: confirmationRequired({ recommended, candidates, importable }),
       note: sdt.valid ? "SDT \u5934\u6807\u8BB0\u4E0E\u6821\u9A8C\u548C\u901A\u8FC7\uFF1B\u6570\u636E\u5757\u3001\u65F6\u95F4\u6807\u5B9A\u4E0E\u8BA1\u6570\u7531\u4E3B\u7AD9\u672A\u4FEE\u6539 TRPL \u89E3\u6790\u5668\u6267\u884C\uFF0C\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\u3002" : `\u68C0\u6D4B\u5230 SDT \u6837\u6587\u4EF6\u5934\u7EBF\u7D22\uFF0C\u4F46\u672A\u901A\u8FC7\u6821\u9A8C\uFF08${sdt.error ?? "\u5934\u7ED3\u6784\u4E0D\u5B8C\u6574"}\uFF09\uFF1B\u4EC5\u4F5C\u7EBF\u7D22\uFF0C\u4E0D\u80FD\u786E\u8BA4\u53EF\u76F4\u63A5\u5BFC\u5165\u3002`
     };
   }
@@ -13739,8 +13998,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
       y: null,
       candidates,
       recommended,
-      requiresConfirmation: true,
-      importable,
+      requiresConfirmation: confirmationRequired({ recommended, candidates, importable }),
       note: raw.valid ? "Rigaku RAW \u5DF2\u9A8C\u8BC1\u5E03\u5C40\u504F\u79FB\u68C0\u67E5\u901A\u8FC7\uFF1B\u5B8C\u6574\u70B9/\u8303\u56F4/2\u03B8 \u8F74\u6821\u9A8C\u7531\u4E3B\u7AD9\u89E3\u6790\u5668\u6267\u884C\uFF0C\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\u3002" : `\u68C0\u6D4B\u5230 FI \u9B54\u6570\u4F46\u672A\u901A\u8FC7\u5E03\u5C40\u6821\u9A8C\uFF08${raw.error ?? "\u7ED3\u6784\u4E0D\u7B26"}\uFF09\uFF1B\u4EC5\u4F5C\u7EBF\u7D22\uFF0C\u4E0D\u80FD\u786E\u8BA4\u53EF\u76F4\u63A5\u5BFC\u5165\u3002`
     };
   }
@@ -13770,7 +14028,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
       y: null,
       candidates,
       recommended,
-      requiresConfirmation: true,
+      requiresConfirmation: confirmationRequired({ recommended, candidates, importable }),
       importable,
       note
     };
@@ -13794,7 +14052,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
       candidates.push(capabilityCandidate("raman", 80, "high", ["\u6587\u4EF6\u5934\u7B7E\u540D WDF1 \u4E14\u5B8C\u6574\u5757\u7ED3\u6784/\u8BB0\u5F55\u6821\u9A8C\u901A\u8FC7\uFF0C\u53EF\u8BFB\u4F5C Renishaw WiRE WDF1 \u5149\u8C31"], { importable: true }));
       recommended = "raman";
       importable = true;
-      note = "\u6839\u636E\u53EF\u9A8C\u8BC1\u7684\u6587\u4EF6\u5934\u7B7E\u540D\u4E0E\u7ED3\u6784\u6821\u9A8C\u8BC6\u522B\u7684\u5382\u5546\u683C\u5F0F\uFF0C\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF1B\u672A\u8BF4\u660E\u65F6\u518D\u6309\u6A2A\u8F74\u5355\u4F4D\u786E\u8BA4\u5B9E\u9A8C\u7C7B\u578B\u3002";
+      note = "\u6839\u636E\u53EF\u9A8C\u8BC1\u7684\u6587\u4EF6\u5934\u7B7E\u540D\u4E0E\u5B8C\u6574\u5757\u7ED3\u6784/\u8BB0\u5F55\u6821\u9A8C\u8BC6\u522B\u7684 Renishaw WiRE WDF1 \u5149\u8C31\uFF08Raman \u4F4D\u79FB\u8F74\uFF09\uFF1B\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF0C\u65E0\u9700\u518D\u6B21\u8BE2\u95EE\uFF09\u3002";
     } else {
       format = "Renishaw WiRE WDF1 \u6587\u4EF6\u5934\uFF08\u7ED3\u6784\u672A\u9A8C\u8BC1\uFF09";
       candidates.push(capabilityCandidate("raman", 30, "low", [`\u68C0\u6D4B\u5230 WDF1 \u6587\u4EF6\u5934\u7B7E\u540D\uFF0C\u4F46\u672A\u901A\u8FC7\u5B8C\u6574\u7ED3\u6784/\u8BB0\u5F55\u6821\u9A8C\uFF08${failure}\uFF09\uFF1B\u4EC5\u80FD\u4F5C\u4E3A Renishaw WDF1 \u5382\u5546\u7ED3\u6784\u7EBF\u7D22\uFF0C\u4E0D\u80FD\u786E\u8BA4\u662F\u6709\u6548\u5149\u8C31\u6587\u4EF6`], { importable: false }));
@@ -13870,7 +14128,7 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
     candidates.push(capabilityCandidate("raman", 80, "high", [`\u6587\u4EF6\u5934\u7B7E\u540D ${prefix8} \u5DF2\u9A8C\u8BC1\uFF0C\u53EF\u8BFB\u4F5C WITec WIP \u5149\u8C31`], { importable: true }));
     recommended = "raman";
     importable = true;
-    note = "\u6839\u636E\u53EF\u9A8C\u8BC1\u7684\u6587\u4EF6\u5934\u7B7E\u540D\u8BC6\u522B\u7684\u5382\u5546\u683C\u5F0F\uFF0C\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF1B\u672A\u8BF4\u660E\u65F6\u518D\u6309\u6A2A\u8F74\u5355\u4F4D\u786E\u8BA4\u5B9E\u9A8C\u7C7B\u578B\u3002";
+    note = "\u6839\u636E\u53EF\u9A8C\u8BC1\u7684\u6587\u4EF6\u5934\u7B7E\u540D\u8BC6\u522B\u7684 WITec WIP \u5149\u8C31\uFF1B\u53EF\u76F4\u63A5\u6309 Raman \u9762\u626B\u751F\u6210\u9884\u89C8\uFF08\u5B8C\u6574\u7ED3\u6784\u5728\u5904\u7406\u65F6\u6821\u9A8C\uFF09\u3002\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF09\u3002";
   } else if (prefix20.startsWith("MATLAB 5.0 MAT-file")) {
     const latin1 = new TextDecoder("latin1").decode(bytes);
     const hasAxisScale = /axisscale/i.test(latin1);
@@ -13903,9 +14161,9 @@ function inspectBinaryFile(bytes, fileName, byteLength) {
     y: null,
     candidates,
     recommended,
-    requiresConfirmation: true,
+    requiresConfirmation: confirmationRequired({ recommended, candidates, importable }),
     ...importable !== void 0 ? { importable } : {},
-    note: note ?? (format ? "\u6839\u636E\u53EF\u9A8C\u8BC1\u7684\u6587\u4EF6\u5934\u7B7E\u540D\u8BC6\u522B\u7684\u5382\u5546\u683C\u5F0F\uFF0C\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\u76F4\u63A5\u5904\u7406\uFF1B\u672A\u8BF4\u660E\u65F6\u518D\u6309\u6A2A\u8F74\u5355\u4F4D\u786E\u8BA4\u5B9E\u9A8C\u7C7B\u578B\u3002" : "\u672A\u80FD\u4ECE\u53EF\u9A8C\u8BC1\u7684\u6587\u4EF6\u5934\u7B7E\u540D\u8BC6\u522B\u5B9E\u9A8C\u7C7B\u578B\uFF08\u6269\u5C55\u540D\u4EC5\u4F5C\u7EBF\u7D22\uFF09\uFF0C\u8BF7\u5411\u7528\u6237\u786E\u8BA4\u3002")
+    note: note ?? (format ? "\u6839\u636E\u53EF\u9A8C\u8BC1\u7684\u6587\u4EF6\u5934\u7B7E\u540D\u8BC6\u522B\u7684\u5382\u5546\u683C\u5F0F\uFF1B\u6309\u8BC6\u522B\u7ED3\u679C\u5904\u7406\uFF08\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u7C7B\u578B\u5219\u6309\u7528\u6237\u6240\u8FF0\uFF0C\u65E0\u660E\u786E\u51B2\u7A81\u65F6\u4E0D\u91CD\u590D\u8BE2\u95EE\uFF09\u3002" : "\u672A\u80FD\u4ECE\u53EF\u9A8C\u8BC1\u7684\u6587\u4EF6\u5934\u7B7E\u540D\u8BC6\u522B\u5B9E\u9A8C\u7C7B\u578B\uFF08\u6269\u5C55\u540D\u4EC5\u4F5C\u7EBF\u7D22\uFF09\uFF0C\u8BF7\u5411\u7528\u6237\u786E\u8BA4\u3002")
   };
 }
 var NATIVE_FORMAT_MODULE = [
@@ -17472,9 +17730,13 @@ async function refitTrplGroups(groups, model, fileFilter) {
 
 // src/agentSkills/spectraflow/cli.ts
 var PREVIEW_LIST = SINGLE_HTML_TECHNIQUES.join(" | ");
+var INSPECT_NEXT_STEP_AMBIGUOUS = "\u8BC1\u636E\u6709\u5B9E\u8D28\u6B67\u4E49\uFF08requiresConfirmation=true\uFF09\uFF1A\u4EC5\u9700\u4E2D\u6027\u539F\u503C\u67E5\u770B\u3001\u6309\u8868\u5934\u6210\u56FE\u6216\u901A\u7528\u4E00\u7EF4/\u591A\u5217\u9884\u89C8\u65F6\u53EF\u76F4\u63A5\u505A\uFF08--technique generic \u6216\u672C\u5730\u81EA\u7F16\uFF09\uFF0C\u4E0D\u5FC5\u7B49\u5F85\u6216\u8BE2\u95EE\uFF1B\u8981\u5957\u7528\u67D0\u4E13\u4E1A\u6A21\u5757\u6216\u505A\u5B9E\u9A8C\u4E13\u5C5E\u5224\u8BFB\u65F6\uFF0C\u518D\u5217\u51FA\u5019\u9009\u4E0E\u4F9D\u636E\u5E76\u4F5C\u6700\u5C11\u786E\u8BA4\uFF0C\u7F3A\u5355\u4F4D/\u6807\u5B9A\u6216\u4E0E\u7528\u6237\u6240\u8FF0\u51B2\u7A81\u4ECD\u987B\u5148\u95EE\u3002\u82E5\u7528\u6237\u5DF2\u660E\u786E\u8BF4\u660E\u7C7B\u578B\u4E14\u65E0\u51B2\u7A81\uFF0C\u6309\u8BE5\u7C7B\u578B\u5904\u7406\u3002";
+var INSPECT_NEXT_STEP_DIRECT = "\u5DF2\u6309\u5185\u5BB9\u8BC1\u636E\u8BC6\u522B\uFF08requiresConfirmation=false\uFF09\uFF1A\u76F4\u63A5\u6309\u8BE5\u6A21\u5757\u5904\u7406\u5E76\u4EA4\u4ED8\uFF08--technique <name>\uFF09\uFF0C\u65E0\u9700\u5148\u505C\u4E0B\u6765\u786E\u8BA4\uFF1B\u82E5\u7528\u6237\u6240\u8FF0\u7C7B\u578B\u4E0E\u6587\u4EF6\u5185\u5BB9\u660E\u786E\u51B2\u7A81\uFF0C\u5148\u6307\u51FA\u51B2\u7A81\u518D\u95EE\u3002";
 var help = `SpectraFlow \u79BB\u7EBF\u9884\u89C8\u4E0E\u6570\u636E\u5206\u6790\uFF08${PREVIEW_LIST}\uFF09
 Usage: node scripts/spectraflow.mjs <file>... --technique <name> [options]
        node scripts/spectraflow.mjs --inspect <file|directory>... [--json]
+       node scripts/spectraflow.mjs --read-data <preview.html>  (offline initial data as JSON, pipe to local analysis)
+       node scripts/spectraflow.mjs <table.csv> --technique generic --series-y "Temperature (\xB0C)"
 
 Technique identification (no output files are written):
   --inspect                Print content/structure/signature evidence and read-only importability
@@ -17484,12 +17746,23 @@ Technique identification (no output files are written):
                            a directory is expanded read-only (bounded) for Bruker pdata groups.
                            Covers 11 modules: native DSW/SPA/FDS/WDF/WIP/L6S/L6M/UFS/SSP/Bruker Icon/
                            RASX/RAW/SDT/PNG/TIFF/JPEG signatures, TAS matrices, container hints, and ambiguous numeric
-                           grids/images (AFM/TEM/SEM never auto-picked).
+                           grids/images (AFM/TEM/SEM never auto-picked). JSON includes requiresConfirmation
+                           (true only when evidence leaves substantive ambiguity: suffix-only,
+                           headerless two-column, shared image/matrix routes, missing key units or
+                           calibration) and nextStep: a unique high-confidence verified candidate
+                           processes directly; otherwise present evidence/candidates and minimally
+                           confirm before module-specific processing.
   --technique <name>       ${PREVIEW_LIST}
-                           REQUIRED; confirm with the user first. Outputs an offline single-HTML
-                           preview with analysis; no local workbench is bundled.
+                           REQUIRED explicit routing (never guessed from the file). Proceeds when the
+                           technique is clear or user-stated; a clear conflict with file evidence is
+                           reported as an error. Outputs an offline single-HTML preview with analysis;
+                           no local workbench is bundled.
   --technique generic      \u901A\u7528\u4E00\u7EF4\u8C31\u9884\u89C8\uFF1A\u4EC5\u5728\u6570\u636E\u786E\u8BA4\u4E0D\u5C5E\u4E8E\u4EE5\u4E0A 11 \u4E2A\u6A21\u5757\u3001\u4F46\u53EF\u6309\u4E24\u5217\u6570\u503C\u4E00\u7EF4\u8C31
                            \u8BFB\u53D6\u65F6\u4F7F\u7528\u3002\u76F4\u63A5\u753B\u539F\u59CB\u6570\u503C\u5E76\u6807\u51FA\u5C40\u90E8\u6781\u5927\u4E0E\u6781\u5C0F\uFF08\u5CF0\u4E0E\u8C37\uFF09\uFF0C\u4E0D\u5957\u7528\u4EFB\u4F55\u6A21\u5757\u7684\u9ED8\u8BA4\u5904\u7406\u4E0E\u7ED3\u8BBA\u3002
+  --grid <file>            \u77E9\u5F62\u6570\u503C\u7F51\u683C\u9884\u89C8\uFF08\u72EC\u7ACB\u4E8E\u5B9E\u9A8C\u7C7B\u578B\uFF09\uFF1A\u9996\u884C X\u3001\u9996\u5217 Y \u7684\u6570\u503C\u8868\uFF08\u89D2\u6807\u53EF\u7A7A\uFF09\uFF0C
+                           \u6216\u542B x/y/values \u7684\u89C4\u8303 JSON\u3002\u5750\u6807\u53EF\u975E\u7B49\u8DDD\u3001\u5347\u5E8F\u6216\u964D\u5E8F\uFF1B\u6309\u771F\u5B9E\u5750\u6807\u4E2D\u70B9\u9010\u683C
+                           \u7ED8\u5236\u70ED\u56FE\u5E76\u7ED9\u51FA X/Y \u5256\u9762\u3001\u8BFB\u6570\u4E0E\u9501\u5B9A\uFF0C\u5BFC\u51FA\u5B8C\u6574\u77E9\u9635\u4E0E\u5F53\u524D\u5256\u9762 CSV\u3002\u53EF\u7528
+                           --grid-x / --grid-y / --grid-value \u81EA\u5B9A\u4E49\u8F74\u4E0E\u6570\u503C\u5355\u4F4D\u6807\u7B7E\u3002
 
 Options:
   --out <dir>              Optional output directory override. By default the preview is written next to
@@ -17954,8 +18227,14 @@ async function run() {
       "trpl-refit": { type: "string" },
       "trpl-model": { type: "string" },
       "trpl-file": { type: "string" },
+      "read-data": { type: "string" },
+      "series-y": { type: "string" },
       overwrite: { type: "boolean" },
       json: { type: "boolean" },
+      grid: { type: "boolean" },
+      "grid-x": { type: "string" },
+      "grid-y": { type: "string" },
+      "grid-value": { type: "string" },
       help: { type: "boolean", short: "h" }
     },
     allowPositionals: true
@@ -17963,6 +18242,30 @@ async function run() {
   if (values.help) {
     console.log(help);
     return;
+  }
+  if (values["read-data"] !== void 0) {
+    if (positionals.length || Object.keys(values).some((k) => !["read-data", "json"].includes(k))) {
+      throw new Error("--read-data \u53EA\u63A5\u53D7\u4E00\u4E2A\u9884\u89C8\u6587\u4EF6\uFF0C\u4E0D\u80FD\u4E0E\u8BC6\u522B\u3001\u5904\u7406\u6216\u5199\u5165\u9009\u9879\u5408\u7528\u3002");
+    }
+    const input2 = await readAnyInput(values["read-data"], { maxBytes: 256 * 1024 * 1024 });
+    const html2 = new TextDecoder("utf-8", { fatal: true }).decode(input2.bytes);
+    const body = html2.match(/<script id="(?:spectraflow-data|preview-data)" type="application[/]json">([^<]+)<[/]script>/)?.[1];
+    if (!body) throw new Error("\u672A\u627E\u5230 SpectraFlow \u9884\u89C8\u6570\u636E\uFF0C\u8BF7\u4F7F\u7528\u5DF2\u751F\u6210\u7684\u79BB\u7EBF HTML\u3002");
+    const payload = JSON.parse(body);
+    if (!payload || typeof payload !== "object") throw new Error("\u9884\u89C8\u6570\u636E\u7ED3\u6784\u65E0\u6548\u3002");
+    const samples = payload.kind === "raman-batch" ? payload.samples : [payload];
+    for (const row of samples) {
+      if (row?.kind !== "raman") continue;
+      if (![row.x, row.processedY, row.baseline].every(Array.isArray) || row.x.length !== row.processedY.length || row.x.length !== row.baseline.length) {
+        throw new Error("\u62C9\u66FC\u5750\u6807\u3001\u5F3A\u5EA6\u6216\u57FA\u7EBF\u957F\u5EA6\u4E0D\u4E00\u81F4\u3002");
+      }
+      row.defaultY = row.processedY.map((v, i) => v - row.baseline[i]);
+    }
+    console.log(JSON.stringify({ state: "initial", preview: input2.name, data: payload }));
+    return;
+  }
+  if (values["series-y"] !== void 0 && (values.technique !== "generic" || values.inspect || values["trpl-refit"])) {
+    throw new Error("--series-y \u4EC5\u7528\u4E8E\u5DF2\u786E\u8BA4\u7684 --technique generic \u591A\u5217\u6570\u503C\u8868\u3002");
   }
   if (values["trpl-refit"] !== void 0) {
     if (values.workbench || values.inspect || values.out !== void 0 || positionals.length) {
@@ -17991,6 +18294,32 @@ async function run() {
     console.log(JSON.stringify({ kind: "trpl-refit", source: resolve(values["trpl-refit"]), ...refit }, null, 2));
     return;
   }
+  if (values.grid) {
+    if (values.workbench || values.inspect || values["read-data"] !== void 0 || values["trpl-refit"] !== void 0) {
+      throw new Error("--grid \u662F\u72EC\u7ACB\u7684\u77E9\u5F62\u6570\u503C\u7F51\u683C\u9884\u89C8\uFF0C\u4E0D\u80FD\u4E0E --workbench/--inspect/--read-data/--trpl-refit \u5408\u7528\u3002");
+    }
+    if (values.technique !== void 0 || values["series-y"] !== void 0 || values.from !== void 0 || values.to !== void 0) {
+      throw new Error("--grid \u662F\u72EC\u7ACB\u4E8E\u5B9E\u9A8C\u7C7B\u578B\u7684\u7F51\u683C\u9884\u89C8\uFF0C\u4E0D\u4E0E --technique/--series-y/--from/--to \u5408\u7528\u3002");
+    }
+    if (positionals.length !== 1) throw new Error("--grid \u4E00\u6B21\u53EA\u63A5\u53D7 1 \u4E2A\u7F51\u683C\u6587\u4EF6\uFF08\u9996\u884C X\u3001\u9996\u5217 Y \u7684\u6570\u503C\u8868\uFF0C\u6216\u542B x/y/values \u7684\u89C4\u8303 JSON\uFF09\u3002");
+    const input2 = positionals[0];
+    const loaded2 = await readAnyInput(input2);
+    let text2;
+    try {
+      text2 = new TextDecoder("utf-8", { fatal: true }).decode(loaded2.bytes);
+    } catch {
+      throw new Error("--grid \u53EA\u8BFB\u53D6 UTF-8 \u6587\u672C\uFF08\u6570\u503C\u8868\u6216 JSON\uFF09\u3002");
+    }
+    const { preview, summary } = prepareGrid(loaded2.name, text2, { x: values["grid-x"], y: values["grid-y"], value: values["grid-value"] });
+    const gridDirectory = values.out ? resolve(values.out) : await defaultPreviewDirectory(positionals);
+    const gridFileName = previewFileName(positionals, "grid");
+    const gridSourceKey = previewSourceKey(positionals);
+    const gridTemplate = await readFile(new URL("../assets/grid.html", import.meta.url), "utf8");
+    const gridHtml = tagPreviewSources(contents_preview(gridTemplate, preview), gridSourceKey);
+    await writeNewOutput(gridDirectory, { [gridFileName]: gridHtml }, { overwrite: values.overwrite === true });
+    console.log(JSON.stringify({ ...summary, files: [resolve(gridDirectory, gridFileName)] }, null, 2));
+    return;
+  }
   const semOptions = values["sem-particles"] || values["sem-threshold"] !== void 0 || values["sem-min-area"] !== void 0 || values["sem-dark-particles"] || values["sem-include-edges"];
   const imagingOptions = semOptions || (values["pixel-size-nm"]?.length ?? 0) > 0 || values["height-unit"] !== void 0 || values["image-roi"] !== void 0 || values["tem-profile"] !== void 0 || values["tem-profile-width"] !== void 0;
   if (imagingOptions && (values.workbench || values.inspect || !isImagingTechnique(values.technique ?? ""))) {
@@ -18004,7 +18333,15 @@ async function run() {
     const expanded = await resolveInputPositionals(positionals, { allowDirectories: true, maxFiles: 2e3, skipPreviewArtifacts: true });
     if (!expanded.length) throw new Error("--inspect \u6CA1\u6709\u53EF\u8BFB\u53D6\u7684\u666E\u901A\u6587\u4EF6\u3002");
     const inspection2 = await inspectPaths(expanded);
-    console.log(JSON.stringify(inspection2, null, 2));
+    const recommended = inspection2.recommended;
+    const unambiguous = inspection2.requiresConfirmation === false;
+    const question = unambiguous ? null : recommended === "generic" ? "\u5982\u9700\u5B9E\u9A8C\u4E13\u5C5E\u5224\u8BFB\u6216\u5B9A\u91CF\uFF0C\u8BF7\u786E\u8BA4\u5404\u901A\u9053\u7684\u542B\u4E49\u548C\u5355\u4F4D\uFF1B\u4EC5\u9700\u539F\u503C\u67E5\u770B\u53EF\u76F4\u63A5\u6309\u8868\u5934\u6210\u56FE\u3002" : recommended ? `\u5982\u9700\u6309 ${recommended} \u6A21\u5757\u5904\u7406\u6216\u505A\u5B9E\u9A8C\u4E13\u5C5E\u5224\u8BFB\uFF0C\u8BF7\u786E\u8BA4\uFF1B\u4EC5\u9700\u4E2D\u6027\u539F\u503C\u67E5\u770B\u53EF\u76F4\u63A5\u505A\u3002` : "\u5982\u9700\u5B9E\u9A8C\u4E13\u5C5E\u5224\u8BFB\uFF0C\u8BF7\u786E\u8BA4\u5B9E\u9A8C\u7C7B\u578B\u6216\u6570\u636E\u5404\u5217\u7684\u542B\u4E49\uFF1B\u4EC5\u9700\u4E2D\u6027\u539F\u503C\u67E5\u770B\u53EF\u76F4\u63A5\u505A\u3002";
+    console.log(JSON.stringify({
+      action: unambiguous ? "PROCEED" : "ASK_USER",
+      ...question !== null ? { question } : {},
+      ...inspection2,
+      nextStep: unambiguous ? INSPECT_NEXT_STEP_DIRECT : INSPECT_NEXT_STEP_AMBIGUOUS
+    }, null, 2));
     return;
   }
   const multiPositionalTechnique = values.technique === "ftir" || values.technique === "pl" || values.technique === "trpl" || values.technique === "xrd" || values.technique === "nmr" || values.technique === "tem" || values.technique === "sem" || values.technique === "raman" || values.technique === "uvvis";
@@ -18026,7 +18363,7 @@ async function run() {
     throw new Error(`--technique: ${PREVIEW_LIST}`);
   }
   if (!requestedTechnique) {
-    throw new Error(`\u672A\u6307\u5B9A --technique\uFF1A\u5B9E\u9645\u5904\u7406\u5FC5\u987B\u663E\u5F0F\u6307\u5B9A ${PREVIEW_LIST}\u3002\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u6570\u636E\u7C7B\u578B\uFF0C\u76F4\u63A5\u6309\u7528\u6237\u6240\u8FF0\u52A0 --technique \u5904\u7406\uFF1B\u672A\u8BF4\u660E\u65F6\u5148\u7528 --inspect \u6838\u5BF9\u5E76\u8BF7\u7528\u6237\u786E\u8BA4\u7C7B\u578B\u3002`);
+    throw new Error(`\u672A\u6307\u5B9A --technique\uFF1A\u5B9E\u9645\u5904\u7406\u5FC5\u987B\u663E\u5F0F\u6307\u5B9A ${PREVIEW_LIST}\u3002\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u6570\u636E\u7C7B\u578B\u6216\u8BC1\u636E\u5145\u5206\uFF0C\u76F4\u63A5\u6309\u8BE5\u7C7B\u578B\u52A0 --technique \u5904\u7406\uFF1B\u7C7B\u578B\u4E0D\u660E\u65F6\u5148\u7528 --inspect \u6838\u5BF9\uFF0C\u6709\u5B9E\u8D28\u6B67\u4E49\u518D\u5411\u7528\u6237\u4F5C\u6700\u5C11\u786E\u8BA4\u3002`);
   }
   const directory = values.out ? resolve(values.out) : await defaultPreviewDirectory(positionals);
   const overwrite = values.overwrite === true;
@@ -18353,6 +18690,12 @@ async function run() {
     } catch {
       throw new Error("\u901A\u7528\u4E00\u7EF4\u8C31\u9884\u89C8\u53EA\u8BFB\u53D6 UTF-8 \u6587\u672C\u6570\u503C\u8C31\uFF1B\u5F53\u524D\u6587\u4EF6\u4E0D\u662F\u53EF\u8BFB\u53D6\u7684\u6587\u672C\u3002");
     }
+    if (values["series-y"] !== void 0) {
+      const { preview: preview2, summary: summary2 } = prepareSeries(loaded2.name, text2, values["series-y"]);
+      await writeOut(directory, { [deliveryFileName]: contents_preview(html, preview2) });
+      console.log(JSON.stringify({ ...summary2, files: [resolve(directory, deliveryFileName)] }, null, 2));
+      return;
+    }
     const { preview, summary } = prepareGeneric1D(loaded2.name, text2);
     const genericWarnings = [];
     const genericContents = { [deliveryFileName]: contents_preview(html, preview) };
@@ -18434,6 +18777,7 @@ async function run() {
       return;
     }
     const samples = [];
+    const sampleSummaries = [];
     const batchWarnings = [];
     for (const inputPath of positionals) {
       const loaded2 = await readAnyInput(inputPath);
@@ -18443,6 +18787,7 @@ async function run() {
       if (isLabSpecMappingText(loaded2.bytes)) throw new Error(`${loaded2.name}\uFF1A\u9762\u626B\u6587\u4EF6\u4E0D\u80FD\u4E0E\u5355\u70B9\u8C31\u5408\u5E76\u5230\u540C\u4E00\u4E2A\u591A\u8C31\u9884\u89C8\uFF0C\u8BF7\u5355\u72EC\u5904\u7406\u3002`);
       const result2 = await prepareRamanFileAll(loaded2.file, { axisUnit, laserNm, range: ramanRange });
       samples.push(...result2.previews);
+      sampleSummaries.push(...result2.summaries);
       batchWarnings.push(...result2.warnings);
     }
     if (!samples.length) throw new Error("\u6CA1\u6709\u53EF\u9884\u89C8\u7684\u62C9\u66FC\u5149\u8C31\u3002");
@@ -18471,9 +18816,25 @@ async function run() {
       baselineCorrected: !rawAxisMode,
       ...rawAxisMode ? { rawAxis: true } : {},
       ...mixedAxisMode ? { mixedAxis: true } : {},
-      peaks: rawAxisMode ? [] : samples.map((sample) => {
-        const peakPositions = ramanPreviewPeakPositions(sample);
-        return { name: sample.name, sourceFile: sample.sourceFile, peakCount: peakPositions.length, peakPositions };
+      peaks: rawAxisMode ? [] : samples.map((sample, index) => {
+        const summary = sampleSummaries[index];
+        const peakPositions = summary?.peakPositions ?? [];
+        return {
+          name: sample.name,
+          sourceFile: sample.sourceFile,
+          peakCount: summary?.peakCount ?? peakPositions.length,
+          peakPositions,
+          peaks: summary?.peaks ?? [],
+          peakSource: summary?.peakSource ?? (sample.rawAxis ? "none" : "default-curve"),
+          baselineCorrected: summary?.baselineCorrected ?? false,
+          baselineSettings: summary?.baselineSettings ?? null,
+          repairedSamples: summary?.repairedSamples ?? sample.repaired,
+          normalized: summary?.normalized ?? false,
+          xAxisUnit: sample.rawAxis ? null : "cm-1",
+          intensityUnit: summary?.intensityUnit ?? "unknown",
+          observationWindow: summary?.observationWindow ?? [sample.x[0], sample.x[sample.x.length - 1]],
+          viewRange: summary?.viewRange ?? null
+        };
       }),
       format: first.format ?? null
     };
@@ -18723,6 +19084,12 @@ async function run() {
           baselineCorrected: true,
           peakCount: summary.peakCount ?? 0,
           peakPositions: summary.peakPositions ?? [],
+          peaks: summary.peaks ?? [],
+          peakSource: summary.peakSource ?? "default-curve",
+          baselineSettings: summary.baselineSettings ?? preview.baselineSettings,
+          normalized: summary.normalized ?? false,
+          intensityUnit: summary.intensityUnit ?? "unknown",
+          observationWindow: summary.observationWindow ?? [preview.x[0], preview.x[preview.x.length - 1]],
           format: preview.format ?? null
         };
       }

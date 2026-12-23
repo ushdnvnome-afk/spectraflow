@@ -1,34 +1,41 @@
 # SpectraFlow Skill
 
-在 WorkBuddy、Claude Code、Codex 等支持 Agent Skills 的宿主里，用一份**完全离线**的 Skill 处理光谱与显微数据：UV-Vis、Raman（点谱与面扫）、TAS、FTIR、NMR、XRD、PL、TRPL、AFM、TEM、SEM，以及任意两列数值一维谱。
+在 WorkBuddy、Claude Code、Codex 等支持 Agent Skills 的宿主里，用一份**完全离线**的 Skill 处理光谱、显微与数值网格数据：UV-Vis、Raman（点谱与面扫）、TAS、FTIR、NMR、XRD、PL、TRPL、AFM、TEM、SEM，任意两列数值一维谱，以及二维矩形数值网格。
 
-上传数据文件并告诉 Agent「用 SpectraFlow 处理一下这个数据」，它会识别数据类型（或按你指定的类型）生成一个可缩放、可游标读数的离线交互 HTML 预览，并给出以峰位、谱型和拟合结果为依据的初步分析。
+上传数据文件并告诉 Agent「用 SpectraFlow 处理一下这个数据」，它会按文件内容证据选择处理方式（或按你指定的类型），**默认生成一个可缩放、可游标读数的离线交互 HTML 预览**，并给出以实测峰位、谱型和拟合结果为依据的初步分析。证据充分时直接处理；类型不明但坐标可靠时先做中性原值预览；你只要论文图、数值、转换或基于已有结果的追问时按需完成，不强行生成 HTML。
 
-## 安装
+## 安装与升级
 
 **环境要求**
 
 - 支持 Agent Skills 的宿主（WorkBuddy / Claude Code / Codex 等）
 - Node.js 22 或更新版本（终端运行 `node -v` 确认）
-- 允许宿主执行本地脚本
+- 允许宿主执行本地脚本，且浏览器能打开离线 HTML 预览
 
-**方式一：下载 Release 里的 ZIP（推荐）**
+**方式一：使用本地分发包（推荐）**
 
-1. 打开 [Releases](../../releases)，下载最新 `spectraflow-skill-x.y.z.zip` 并解压，得到 `spectraflow/` 文件夹；
+1. 取得最新 `spectraflow-skill-x.y.z.zip` 并解压，得到 `spectraflow/` 文件夹；
 2. 把整个文件夹放到宿主的用户级技能目录：
    - WorkBuddy：`~/.workbuddy/skills/spectraflow/`
    - Claude Code：`~/.claude/skills/spectraflow/`
    - 其他宿主：放到该宿主的 skills 目录，文件夹名保持 `spectraflow`
-3. 重新打开会话，在对话里上传数据文件并说「处理一下这个数据」或「用 SpectraFlow 按拉曼处理」。
+3. 重新打开会话，上传数据文件并说「处理一下这个数据」或「用 SpectraFlow 按拉曼处理」。
 
-**方式二：直接克隆本仓库**
+**方式二：有权限时克隆本仓库**
 
 ```sh
 git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.claude/skills/spectraflow
 # WorkBuddy 用户把目标路径换成 ~/.workbuddy/skills/spectraflow
 ```
 
-升级：下载新版 Release 覆盖原文件夹，或在技能目录里 `git pull`。
+升级：用新版分发包覆盖原文件夹，或在技能目录里 `git pull`。
+
+## 直接处理、中性预览与确认
+
+- **证据充分就直接做**：原生格式标识、结构/元数据明确（如 Renishaw WDF、Thermo SPA、Hitachi FDS、Surface Xplorer UFS），或你已说明类型且文件无冲突时，Skill 直接选择对应模块处理并交付。
+- **类型不明但坐标可靠**：先做中性原值预览（一维 `generic` 或二维 `--grid`）；只有影响定量或解释的实质歧义（单位、标定、样品含义等）才用最少问题澄清。
+- **明确冲突先问**：你说明的类型与文件内容明显冲突（如另一模块的原生标识、明确不符的轴/单位）时，Skill 会先指出冲突并问按哪个处理，不自动改判或切换模块。
+- **陌生格式不硬套模块**：能按数值表、图像或常见文档/容器读取的数据，Skill 会借助本地已有工具能力尝试提取后再处理；确实没有可分析的测量数据时如实说明，不编造数值。
 
 ## 支持什么
 
@@ -45,8 +52,21 @@ git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.claude/skil
 | AFM（`afm`） | Shimadzu SSP、Bruker Icon SPM、CSV、TSV、TXT 高度矩阵 | 高度图、粗糙度、线轮廓、导出 |
 | TEM / SEM（`tem` / `sem`） | TIFF、8 位 PNG、JPEG、数值矩阵 | 图像、FFT/晶格间距/粒子统计（需标定）、导出 |
 | 其他一维谱（`generic`） | 任意两列数值数据（如 CD、EPR、XPS、色谱、热分析） | 中性峰/谷标注预览，不套用模块默认处理与结论 |
+| 二维矩形网格（`--grid`） | 首行 X、首列 Y 的数值表（角标可空），或含 `x`/`y`/`values` 的 JSON | 热图 + X/Y 剖面 + 锁定读数 + 完整矩阵/当前剖面 CSV 导出 |
 
 PDF、Word、Excel、PowerPoint、HTML、ZIP、部分图片/科学数据容器等也可以先由宿主手里的读取工具**在本地**提取成临时 CSV 或 PNG/TIFF，再走对应类型或 `generic` 处理；原文件不会被修改。完整格式与能力矩阵见 [`references/capabilities.md`](references/capabilities.md)。
+
+## 二维矩形网格（`--grid`）
+
+对非等距、升序或降序的二维扫描热图，用 `--grid` 直接查看：
+
+```sh
+node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y "Y (mm)" --grid-value "µm"
+```
+
+- 输入是**首行 X、首列 Y** 的数值表（角标单元格可留空），或 `{"x":[...],"y":[...],"values":[[...]]}` 的 JSON；坐标可非等距、升序或降序。
+- 预览按真实坐标中点逐格绘制热图，给出 X/Y 剖面与读数；**点按/轻触热图锁定当前点后再导出**，导出文件名会标注该固定坐标。
+- 屏幕上显示的值按可读精度舍入，导出的 CSV 保留原始数值与单位；不插值、不补数、不覆盖输入文件。
 
 ## 当前不支持 / 注意事项
 
@@ -58,7 +78,7 @@ PDF、Word、Excel、PowerPoint、HTML、ZIP、部分图片/科学数据容器�
 - **TEM / SEM** 的物理尺寸需要你提供可信标定（像素尺寸或原生元数据）；未标定时只做几何与图像观察，不自动给物理标尺。
 - LabSpec `typm=Video` 等非光谱记录不可导入。
 - 大面积 Raman 面扫的预览 HTML 可能达到几十 MB，打开较慢。
-- 格式列表只是已验证示例，不是硬性边界；能按数值或图像读取的数据都可以尝试。
+- 格式列表只是已验证示例，不是硬性边界，也不代表所有文件都能处理；能按数值或图像读取的数据会尽力尝试，遇到无法解码或没有测量数据时会如实说明。
 
 ## 隐私与数据边界
 
@@ -73,6 +93,7 @@ PDF、Word、Excel、PowerPoint、HTML、ZIP、部分图片/科学数据容器�
 node scripts/spectraflow.mjs --help
 node scripts/spectraflow.mjs --inspect "/path/to/file.csv"
 node scripts/spectraflow.mjs "/path/to/uvvis.csv" --technique uvvis --from 300 --to 700
+node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y "Y (mm)" --grid-value "µm"
 ```
 
 结果会以 JSON 输出到终端，并在数据旁生成 `<数据名>-<类型> preview.html`。同一命令重复运行会提示目标已存在，确认覆盖后加 `--overwrite`。
@@ -87,11 +108,13 @@ node scripts/spectraflow.mjs "/path/to/uvvis.csv" --technique uvvis --from 300 -
 
 ## English (short)
 
-**SpectraFlow Skill** processes spectroscopy and microscopy data locally inside any Agent Skills host (WorkBuddy, Claude Code, Codex, ...): UV-Vis, Raman (point spectra & mapping), TAS, FTIR, NMR, XRD, PL, TRPL, AFM, TEM, SEM and generic 1-D spectra. It produces a fully offline interactive HTML preview next to your data file plus a short key-point analysis.
+**SpectraFlow Skill** processes spectroscopy, microscopy and numeric-grid data locally inside any Agent Skills host (WorkBuddy, Claude Code, Codex, ...): UV-Vis, Raman (point spectra & mapping), TAS, FTIR, NMR, XRD, PL, TRPL, AFM, TEM, SEM, generic 1-D spectra and 2-D rectangular grids. It produces a fully offline interactive HTML preview next to your data file plus a short key-point analysis. With clear evidence it processes directly; when the type is unclear but the coordinates are reliable it shows a neutral raw-value preview; paper figures, numbers or exports are produced on demand.
 
-**Install**: download the latest `spectraflow-skill-x.y.z.zip` from Releases, unzip it, and place the `spectraflow/` folder in `~/.workbuddy/skills/` or `~/.claude/skills/`.
+**Install**: use the local `spectraflow-skill-x.y.z.zip` package (or clone this repository if you have access), unzip, and place the `spectraflow/` folder in `~/.workbuddy/skills/` or `~/.claude/skills/`.
 
 **Requirements**: Node.js 22+, a host that can run local scripts, and JavaScript in the browser that opens the preview.
+
+**2-D grid**: `--grid` reads a table whose first row is X and first column is Y (or a `{x,y,values}` JSON), draws the heatmap at real coordinate midpoints (non-equidistant, ascending or descending axes), shows X/Y profiles, and exports the full matrix or the current profile CSV — tap the heatmap to lock a point before exporting; the on-screen reading is rounded while the exported CSV keeps raw values.
 
 **Privacy**: everything runs locally. No files or measured data are uploaded, no main-site AI/identification/stats services are called, and the preview HTML loads no external assets.
 

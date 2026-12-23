@@ -1,56 +1,45 @@
-# SpectraFlow reply guidelines
+# SpectraFlow 回复建议
 
-Read this file before writing a user-facing reply. It records the default reply conventions and the hard content rules — not one fixed format. Paragraph count, length and formatting (table, list, bold) follow the data complexity, the user's question and the host's conventions.
+在写用户可见回复前按需读取；按数据复杂度、用户问题和宿主习惯调整段落、长度、表格/列表与加粗。
 
-## Default organization (recommended, not mandatory)
+## 组织建议
+通常先给结果，再给数据事实与解读：
+1. 交付实际生成的预览（如有）：示例 `已生成交互预览 <file>。`
+2. 简要数据事实：实际运行的输入/范围/单位/处理，以及主要峰或结果；适合时用紧凑表格或列表，避免堆砌原始元数据。
+3. 解读：实测特征 → 归属（振动/跃迁/物相）→ 相符的类别、物质或谱型；实测观察与推断用词分开。
 
-A concise, data-focused reply usually follows this order:
+- 多组/多样品可用紧凑表；`name` 用 JSON 实际值，不把不同 `name` 合并；峰位按返回顺序（`peakPositions`），范围不同可加 `范围` 列。
+- 按需选择表达结构，不强制固定指标；只报本次对用户问题有用的内容。加粗关键事实可选，不要整句加粗。
+- 中文示例适用于中文请求；用用户语言回复。
 
-1. **Delivery line** naming the preview file (rules below).
-2. **Data**: brief inputs/points/axis range/units and the processing that actually ran, plus the key peaks or metrics — a compact table or one-line list when it makes them clearer.
-3. **Interpretation**: measured feature → assignment (band/vibration/transition/phase) → the likely class, substance or spectral pattern it agrees with.
+## 交付文件名（按实际 JSON）
+- 单个预览：可写 `已生成交互预览 <file>。`
+- 同类批量合并：可写 `已将全部 <N> 份<technique>数据（<file1>、<file2>、…）生成交互预览 <file>。`（多于 6 个写 `全部 <N> 份<technique>数据`）。
+- 一次回复多个预览（不同种类、拆分、多输入映射或映射加测点谱）：每个预览单独成节，写明它自己的源文件和预览名，如 `已为 Average.csv（TAS）生成交互预览 Average-tas preview.html。`；不要用一个交付句合并多个预览或共用一张表。最终把本次全部预览一起交付给宿主。
+- `raman-mapping-split`（单文件多面扫拆成多个预览）：用 JSON 的 `previewFile`、`caption`、`previewsDirectory` 实际名称；先简短说明包含几个面扫及拆分原因，再逐个交付。
+- `raman-mapping-multi`：按 `previews[]` 中各 `sourceFile` 与 `previewFile` 分别交付。
+- 未真正生成预览时不要写“已生成”或“已处理完成”；只报告实际做过的事。
 
-Practical suggestions (adapt freely):
+## 内容注意事项
+- 数值只来自当次运行或真实用户文件；缺失就说缺失，或本地获取/询问，不猜、不补、不编造峰、类别、单位或元数据。
+- 实测特征来自数据；归属、候选、机理是模型推断，用“与…相符 / 更像是 / 对应 / 可能来自”等表达；实际未做本地参考比对时不称“参考谱匹配”。
+- 说明实际运行的处理（基线、去尖峰、平滑、平均/逐像素等）和额外假设；本地提取要交代来源（文档/页/表/图）和提取内容。
+- 图、图片、扫描页读出的数值是估读近似：标明来源与“估读/数字化近似”，只用于趋势、顺序或定性参考，不作精确峰位、拟合输入或定量结论；读不可靠时说明需要原始导出。
+- 影响结论的真实限制用自然句子说明（未标定、单位未确认、不可导入、拆分、无可用信号等）；用户问限制或后续时充分回答，否则不堆免责声明或固定清单。
+- 不写测试步骤、退出码、文件清单等过程元信息，除非用户要求（即使用户在测试 Skill）。
+- 不交付静态或内联图片作为交互预览；预览 HTML 用宿主实际可用的文件展示能力交付，不虚构工具或交互。
+- 模块不变式保留：Raman 映射 `fragmented: true` 报共有/可变峰与区域，不给干净类别表；`homogeneous: false` 不把平均谱当样品谱；TAS 拟合时间常数后保留未做时间零点/啁啾/仪器响应的说明；未实际计算的拟合不称为拟合。
 
-- Keep prose before a table/list short (about 1–2 sentences); state peaks directly ("01 有 …") rather than describing UI settings. Avoid dumping raw metadata (matrix dimensions, header details, raw intensity ranges) unless relevant to the observation.
-- A compact Markdown table such as `| 样品 | 特征峰（cm⁻¹） |` clarifies multi-sample or many-peak results; a single short sample may stay in one line. Use the exact `spectra[]` `name` values (or faithful labels keeping distinguishing suffixes); never merge entries with different `name` values into one row. Report positions in the order returned (`peakPositions`); add a `范围` column when samples differ in range.
-- Bolding a few key facts per interpretation (`**1598 cm⁻¹**`, `**芳环 C=C 骨架伸缩**`, `**4-MBA 类芳香硫酚/芳香羧酸**`) aids scanning but is optional. Inline `code` is only for file names; never bold a whole sentence.
-- Module templates in `references/spectroscopy.md`, `references/raman-mapping.md`, `references/tas.md` and `references/imaging.md` are recommended examples for that module's specific content — adapt their wording, paragraph count and format to the data.
-- Reply in the user's language; the Chinese strings below are defaults for Chinese requests.
-
-## Delivery lines (keep these unambiguous)
-
-- **One input → one preview:** `已生成交互预览 <file>。`
-- **Several same-kind inputs → one combined preview:** `已将全部 <N> 份<technique>数据（<file1>、<file2>、…）生成交互预览 <file>。` — list up to 6 names; for more write `全部 <N> 份<technique>数据`. Example: `已将全部 3 份拉曼数据（4-MBA-fen_01.l6s、4-MBA-fen_02.l6s、4-MBA-fen_03.l6s）生成交互预览 raman data preview.html。`
-- **Multiple previews in one reply** (different kinds, separate groups, a mapping plus its point spectrum): every preview gets its own section starting with a delivery line that names **its own source file(s)** and its own preview filename — `已为 <source file(s)>（<technique>）生成交互预览 <preview>。` e.g. `已为 Average.csv（TAS）生成交互预览 Average-tas preview.html。` and `已为 Graphene-44 52_05.txt（Raman 面扫）生成交互预览 Graphene-44-52_05-raman preview.html。` Never use a bare `已生成交互预览 <file>。` in a multi-preview reply, never combine two preview filenames in one sentence, and never merge unrelated previews into one shared table or interpretation. Present **all** preview HTML files together in the single final `present_files` call, in reply order.
-- **Optional overview (multi-preview only, before the first section):** when there is a real cross-preview observation (same-kind batch, mapping + point spectrum, comparable samples), or there are ≥4 previews, or the user asks what the data contains / for a summary, you may open with at most 2 sentences or one compact index/comparison table (one row per preview, ≤8 rows; group multiple previews of the same technique into one row when needed, e.g. `| 预览 | 数据 | 关键结果 |`). It never replaces each preview's own delivery line; omit it when there is nothing useful to say.
-- **Size-driven split (`kind: "raman-mapping-split"`, `split: true`):** one multi-scan file produced one preview per scan because the combined full-quality preview exceeds the 20 MB threshold. Before the per-scan sections write one short lead sentence: `这份数据包含 <N> 个面扫（<caption1>、<caption2>），因体积较大已拆成 <N> 个 preview（<previewsDirectory>/）：<file1>、<file2>。` Each scan then gets its own section with a delivery line naming source, scan caption and that scan's preview file, e.g. `已为 SGT3-5-1(6h)-process.wip（Scan LA--047--Spec.Data 1）生成交互预览 <file>。` Use `caption`, `previewFile` and `previewsDirectory` from the JSON — never invent names. The previews sit in `<previewsDirectory>/` beside the source file.
-- **Several mapping inputs in one run (`kind: "raman-mapping-multi"`):** each entry of `previews[]` (`sourceFile`, `previewFile`, its mapping summary) is its own section with its own delivery line naming that source file and preview filename; never merge two files into one section or table.
-
-## Hard content rules
-
-- **Numbers come only from the current run** (CLI JSON/output or the user's actual files). If a value is missing, say so or obtain it — never guess, pad or invent numbers, peaks, classes, units or metadata.
-- **Observations vs inference:** measured features come from the data; peak assignments, substance/phase candidates and mechanisms are model inference and are worded as such (`与…相符` / `更像是` / `对应` / `可能来自`). Never call something a reference-spectrum match unless a local comparison against an actual reference was performed.
-- **State what actually ran and what was extracted:** baseline correction, despike, smoothing, average vs per-pixel basis and similar defaults belong in the data section; extra processing or assumptions must be told. When values were extracted or decoded locally from another file, name the source (document, page/sheet/table or figure) and the extracted temporary file briefly.
-- **Digitized readings are approximate:** values read off figures, images or scanned pages must be labelled digitized/估读 and used only for trends, ordering or qualitative reference — never as precise peak positions, fitting input or quantitative conclusions. If the readings are unreliable, say the source export is needed; never guess to fill a gap.
-- **State real boundaries plainly:** when a substantive limitation affects the conclusion — uncalibrated image, unconfirmed units, non-importable or size-split data, digitized estimate, no usable signal, missing metadata — write a brief natural sentence about it rather than omitting it. When the user explicitly asks about next steps, what is still needed, limitations or a summary, answer fully (this is expected content, not boilerplate). Otherwise avoid padding replies with boilerplate caveats, prerequisite checklists or unsolicited next steps.
-- **No process meta unless asked:** test steps, exit codes, "run succeeded", module coverage ("模块未测"), project/file inventory belong in logs — even when the user is testing the Skill. Section headings, numbered blocks and standalone file lists are optional formatting, not required; keep them only if they genuinely help.
-- **No static or inline images:** deliver the HTML preview through the host presentation call/tool.
-- **Keep module invariants:** Raman mapping `fragmented: true` reports shared/variable peaks and regions (not a clean class table); `homogeneous: false` never presents the average spectrum as the sample spectrum; TAS keeps its required correction note after fitted constants.
-
-## Suggested 1D template (example — adapt as needed)
-
+## 一维谱回复示例（按需调整）
 ```text
 已生成交互预览 `<file>`。
 
-<1–2 sentences: 输入 / 点数 / 轴范围 / 单位 / 实际生效的处理。>
+<1–2 句：输入/点数/范围/单位/实际处理。>
 
 | 样品 | 特征峰（<unit>） |
 |---|---|
-| <sample 1> | <peak, peak, …> |
-| <sample 2> | <peak, peak, …> |
+| <sample> | <peaks> |
 
-<2–4 sentences: 峰位 → 振动/跃迁归属 → 与哪类物质/谱型相符。>
+<2–4 句：峰位 → 振动/跃迁归属 → 相符的类别/物质/谱型。>
 ```
-
-Module-specific reply content: Raman mapping templates and spectral-class rules in `references/raman-mapping.md`; TAS template and correction note in `references/tas.md`; 1D spectra/TRPL wording in `references/spectroscopy.md`; imaging in `references/imaging.md`.
+模块具体内容与预览控件见 `references/spectroscopy.md`、`references/raman-mapping.md`、`references/tas.md`、`references/imaging.md`。

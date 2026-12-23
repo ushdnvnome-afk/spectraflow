@@ -1,48 +1,36 @@
-# Spectroscopy modules (UV-Vis, Raman point spectra, FTIR, NMR, XRD, PL, TRPL)
+# 一维谱模块（UV-Vis、Raman 点谱、FTIR、NMR、XRD、PL、TRPL）
 
-Read this file for any of these modules before processing or interpreting results. For extraction of external references, only use technique names, compound/phase names and public reference sources; never include measured peak lists, spectra, sample names, file names or paths in a search query.
+处理或解读这些模块前读取。常规分析保持本地离线；仅当用户明确索取公开参考资料/文献时才可公开查询，查询词、URL 与参数只能含技术名、化合物/物相名和公开术语，绝不携带实测峰位、峰列表、谱图、强度、样品名、文件名或路径；参考比对在本地完成并记录实际来源。
 
-## Interpretation focus
+## 判读重点
+- **光谱类**（UV-Vis、Raman、FTIR、NMR、XRD、PL）：按被测技术与条件归类诊断峰/谱带，说明其指示意义。Raman/FTIR 可从峰位组合推断可能的官能团、类别或物相（见下文指纹规则与 XRD 规则）；NMR 化学位移与裂分提示环境，未指定参考时积分保持 `a.u.·ppm`，不是氢数；PL 的谱形与位移描述发射，不代表量子产率或物种身份；UV-Vis 的带位与位移只支持数据中出现的吸收特征。
+- **动力学/瞬态**（TAS、TRPL）：描述时间演化并给出有模型假设下最可靠的解读；拟合组分、峰位、寿命和信号符号本身不足以鉴定化学物种或证明机理。
 
-  - **Spectroscopy** (UV-Vis, Raman, FTIR, NMR, XRD, PL): group the diagnostic peaks/bands and explain what they indicate under the recorded technique and conditions. Raman/FTIR: infer plausible functional groups, classes or phases from combinations of peaks (see the fingerprint rules below). NMR: chemical shifts and splitting suggest environments; integrals stay `a.u.·ppm` unless referenced — unlabelled integrals are never hydrogen counts. PL: spectral shape and shifts characterize emission, not quantum yield or species identity. UV-Vis: band positions and shifts support only the absorber features the data show.
-  - **Kinetics/transients** (TAS, TRPL): describe the time evolution and give the most defensible kinetic reading with its model assumptions; fitted components, peak positions, lifetimes and signal signs alone cannot identify chemical species or prove a mechanism.
+## 模块处理与预览要点
+- **UV-Vis**：解析已确认的列与单位，显示主谱与峰。文本可为两列、多信号或成对双表头（样品标签行 + `Wavelength (nm),Abs` 单位行；每对成为一个样品）。多个 UV-Vis 输入可一次 `--technique uvvis` 合并为对照预览（重名样品加 `（2）`）。每个输入都需确认波长/信号单位；未确认单位的原始坐标文件会被拒绝并提示 `--wavelength-unit` / `--signal-unit`；Cary DSW 先确认信号单位。浓度标定属于单独操作。预览控件：游标读数、滚轮缩放、拖拽/框选缩放、峰标记、SVG/PNG/CSV 导出。
+- **Raman 点谱**：修复宇宙射线尖峰并默认做滑动最小值基线校正（显示可切换）。峰标签是只读自动标注；JSON 在默认基线校正曲线上给出 `peakCount` / `peakPositions`，多样品为各 `peaks[]` 条目并带各自处理状态。每条自动峰含同源采样点：`position`（x 保留两位，与 `peakPositions` 匹配）、精确 `x`、`intensity`（默认曲线 `processedY - baseline`）、`baseline`、`unbaselinedIntensity`（`processedY`，关闭基线）、`rawIntensity`（`rawY`，原始数据）、显示 `label` 与 `prominence`；`peakSource` 为 `default-curve`。处理元数据记录 `baselineCorrected`、`baselineSettings`、`repairedSamples`、`normalized`、`xAxisUnit`、`intensityUnit`（未知保持 `unknown`，不要假定 counts）与 `observationWindow`（自动检峰的采样范围；`viewRange` 是显示/导出窗口）。
+  - 默认只报当前基线校正曲线的主要峰数与峰位；用户问强度时，连同实际曲线状态（基线校正/关闭/原始）、`baselineSettings`、`repairedSamples`、`normalized`、`intensityUnit`、`observationWindow` 说明，绝不混用不同状态的强度，未知单位不称 counts；多样品保留各自 `name`/`sourceFile` 与峰和状态，视图归一化不等于默认曲线强度。
+  - 比值（如 2D/G）与宽度：区分实测峰顶比（注明同状态曲线点值）、扣局部背景后的拟合振幅比、拟合组分面积比；不把拟合振幅比说成无条件峰高比，不把面积比套到经验峰高阈值。宽度由真实 x 轴插值或明确拟合定义得到，不假定固定步长（WDF 轴非等间距）。低于自动标注阈值的弱带不是不存在，相关时说明其低于自动标注阈值。
+  - 峰高与突出度分清：`intensity`（及 `rawIntensity`/`unbaselinedIntensity`）是峰顶在对应曲线上的强度值，`prominence` 是相对两侧基线的突出程度，两者是不同的量，不要把突出度说成峰高或反过来；引用时注明取自哪条曲线（基线校正/关闭/原始）。
+  - WDF 无报错不代表扫描完成：只报实际解析出的字段；未解析的属性（扫描完成状态、曝光/累加次数等）不能断言存在或不存在，需要时核实对应字段后再描述。
+  - 拟合只在真正计算后报告，并给模型/线形、拟合窗口、背景模型、FWHM、振幅/面积定义及残差（如 R²/RMSE）；图内显示拟合曲线时，同一图中写明方法与关键拟合结果。离线 Raman 预览不含拟合引擎，不把默认运行说成已拟合。已确认数据的追问复用已有预览，只有用户要新图时才新建。
+  - 预览控件：基线开关、只读自动峰标签、有尖峰修复时的原始/默认切换、游标读数、缩放/平移/重置、“论文出图”导出（SVG、1200 dpi PNG、CSV）。多样品时出现样品侧栏：勾选决定显示哪几条（勾 1 条为单谱，≥2 条为叠加/上下堆叠并可归一化），导出覆盖勾选的谱。
+- **FTIR**：支持 SPA、两列 cm⁻¹ 文本和 JCAMP-DX（`.jdx`，标准 `##XYDATA=(X++(Y..Y))` / `(XY..XY)` 数值表及 `##XUNITS` / `##YUNITS`）；压缩 affix 或仅峰表的 JCAMP 会被明确拒绝。默认高波数在左，游标读数、滚轮缩放/平移、处理控件（A/%T、基线、平滑、范围）、峰标签与带官能团提示的峰列表、多谱可见性选择（对照/单谱与全选）、与主站一致的 SVG/PNG/CSV 导出及官网入口；无上传/聊天/AI/服务控件。官能团区间只是提示，不是化合物鉴定；离线版不提供积分区间功能，不声称有积分 UI，也不把一阶导数面积当 A·cm⁻¹。
+- **NMR**：支持 ppm CSV/TSV 与 Bruker `1r`+`procs`（及 `acqus`/`title`/`intrng`）本地解码；默认高 ppm 在左（低场/去屏蔽），低 ppm 在右；基线/峰/积分/范围与谱图、峰表、积分 CSV 及 SVG/PNG 导出。无明确参考时积分写 `a.u.·ppm` 而非氢数；不提供原始 `fid` 重处理，加载 `1r`/`procs`。
+- **XRD**：解析 RASX/RAW/RAS/JADE/CSV/TXT，支持基线/峰/比较/导出。主站 XRD 物相鉴定关闭，Skill 绝不调用、代理或上传；样品名和自动峰标记不是物相鉴定。模型可基于实测 2θ 峰位（及记录的辐射/波长）用晶体学知识提出候选物相与密勒指数，说明支持峰，并在相关时指出测量范围内缺失的预期峰。只有实际与适用参考图谱（辐射/条件兼容、来源可追溯）在本地比对后才用“参考谱匹配”并给出实际参考、支持峰和未解释峰；证据仅靠单峰/重叠峰时用“与…相符/更接近…”等措辞。弱峰或未指标化峰不强行归属，不凭峰高推断物相含量或丰度。
+- **PL**：支持 FDS/L6S/CSV/TXT；离线单 HTML 复用主站解析、元数据确认、峰标记、对照显示归一化、按需拟合与 SVG/PNG/CSV 导出（单谱或可比多谱带可见性选择）；无背景扣除。拟合参数只是数学描述，不是量子产率或物种身份。预览：发射/激发 nm 轴及 counts/counts·s⁻¹/a.u. 标签、游标读数、缩放/平移、实测峰标签、可比多谱叠加/堆叠与可见选择、显示归一化、面板内拟合（模型/约束、残差与拟合表）、未指定波长/类型/单位时的元数据确认、导出及官网入口；多谱预览直接以对照打开，单谱不显示数据列表。
+- **TRPL**：支持 SDT/ASC/CSV/TXT 衰减曲线；生产默认与三指数拟合摘要并显示单位警告；明确错误轴被阻止，未知轴在有实质歧义时最少确认（离线预览不自动假定）。无表头文本保留 ns 默认并警告、强度用文件单位（不编造 counts）。TRPL 面扫 SDT（块类型 0x1069）不可导入离线预览（仅支持单点衰减），不要承诺预览；需要该视图时可由用户自行打开主站 TRPL Mapping，不代为提交。离线预览保留主站图表卡、可比多谱同图、选择可见性作用于导出，并可用 `--trpl-refit <预览 HTML>`（`--trpl-model single|double|triple`，默认 `triple`）在同一内嵌数据上重算单/双/三指数拟合，只输出 JSON、不写新图或文件；不含 mapping/上传/拟合编辑控件。回复给默认模型或拟合的模型、时间常数、振幅占比与拟合质量，并说明各组分含义。
 
-## Module processing and output notes
+## Raman/FTIR 指纹谱候选初筛
+- 初筛可直接用模型的光谱知识，依据被测谱的实测峰位组合推断可能类别、官能团或若干候选，并说明哪些峰共同支持主要候选；诊断峰不足时优先给类别、官能团线索或相近候选，不强行给单一物质。证据来自实测谱，不用文件名、已有身份标签或无法校准的置信百分比作依据。
+- 用户提供或要求参考谱比对时，仅在本地与条件兼容、来源可追溯的参考谱/公开峰组比对，说明实际参考、吻合峰、测量范围内缺失的预期峰，以及已知分辨率/校准影响和未解释峰；相对强度只作辅助。只有实际完成此比对才称“参考谱匹配”。
+- 需公开参考资料的查询规则见文首；其余时间保持离线，不上传实测数据。
 
-- **UV-Vis**: parse confirmed columns/units; show main spectrum and peaks. Text files may be two-column, multi-signal, or paired-label double-header tables (sample label row + `Wavelength (nm),Abs` unit row; each pair becomes a sample in the comparison preview). **Several UV-Vis input files may be passed to one `--technique uvvis` command**; all spectra merge into one comparison preview (duplicate sample names get a `（2）` suffix). Every input must resolve to confirmed units — a raw-coordinate file without confirmed units is rejected with a message asking for `--wavelength-unit` / `--signal-unit`. For Cary DSW, confirm the signal unit first. Report the actual scan names and peak positions. Treat concentration calibration as a separate operation.
-- **Raman**: repair cosmic-ray spikes and apply default sliding-minimum baseline correction (with display toggle). Peak labels are read-only automatic annotations; the JSON reports `peakCount` / `peakPositions` on the default baseline-corrected spectrum (multi-file reports `peaks[]` per sample). Use the fingerprint candidate rules below for evidence-based interpretation.
-- **FTIR**: SPA, two-column cm⁻¹ text and JCAMP-DX (`.jdx`, standard `##XYDATA=(X++(Y..Y))` / `(XY..XY)` numeric tables with ##XUNITS / ##YUNITS headers); baseline/smoothing/derivative/peaks/range and CSV/SVG/PNG export use the offline single-HTML preview, which reuses the same parsing, default view, peak labels and SVG/PNG/CSV export (single or comparable multi-spectrum with visibility selection). The FTIR page has no integral-region entry: do not claim integral UI is wired, and do not treat first-derivative area as A·cm⁻¹. Functional-group ranges are hints, not compound identification.
-- **NMR**: ppm spectra CSV/TSV and Bruker `1r`+`procs` (+ `acqus`/`title`/`intrng`) decoded locally; baseline/peaks/integral/range and SVG/PNG + spectrum/peaks/integrals CSV export. High ppm is on the left (low field/downfield); low ppm is on the right (upfield/high field). Without an explicit reference, integrals are `a.u.·ppm`, not hydrogen counts. Raw `fid` re-processing is unavailable; load `1r`/`procs` instead.
-- **XRD**: RASX/RAW/RAS/JADE/CSV/TXT parsed by production code; baseline/peaks/compare/export. Main-site XRD phase identification is closed (`XRD_IDENTIFICATION_ENABLED=false`) and the Skill never calls or proxies it; sample names and automatic peak marks are not phase identification. The model may still propose evidence-based phase candidates from the measured peak positions using the XRD rules below.
-- **PL**: FDS/L6S/CSV/TXT; production UI supports local commands (e.g. integral/fit/normalize) and export; the offline single-HTML preview reuses the main-site parser, metadata confirmation, peak marks, comparison/display normalization, on-demand fitting and SVG/PNG/CSV export (single or comparable multi-spectrum with visibility selection). Background subtraction is not offered. Fitting parameters are mathematical descriptors, not quantum yield or species identification.
-- **TRPL**: SDT/ASC/CSV/TXT decay curves; production defaults and triple-exponential fit summary with visible unit warnings; wrong axes blocked, unknown axis requires confirmation (the single-HTML preview rejects pending confirmation with the prompt rather than auto-confirming). Headerless text keeps production ns default with warning and file intensity units (never invent counts). TRPL spatial-mapping SDT files (block type 0x1069) are recognized by `--inspect` as not importable here: the offline preview only handles single-point decay curves — do not promise a preview for them; point the user to the main-site TRPL Mapping view. The offline preview keeps the main-site chart card, shows comparable multi-spectrum inputs in one chart, applies selection visibility to export, and follows up single/double exponential fits from the same embedded preview data via `--trpl-refit` without forcing a new chart or writing files. Mapping/upload/fit-editing controls are not part of the offline preview.
-
-## Response style — TRPL
-
-- **TRPL:** default reply order follows `references/reply-contract.md` (delivery line → data → interpretation); data section = curve points / time range / unit + fit model; interpretation gives the time constants, amplitude shares and R²/fit quality, then what the dominant component implies.
-
-### XRD phase candidates
-
-- Main-site XRD phase identification stays disabled: do not call, proxy, forward to or imply that service, and never upload the pattern or measured data. Base the judgment on measured peaks and their agreement with the reference pattern. Use file names only to label the samples.
-- From the measured 2θ peak positions (and the radiation/wavelength when recorded), use your crystallography knowledge to give the likely phase and its Miller indices: name the supporting peaks and positions (e.g. 43.32° → (113)), and mention expected peaks that are missing within the measured range when they matter.
-- Reserve reference-spectrum match wording for a comparison actually performed against an applicable local or public reference pattern (compatible radiation/conditions, traceable source): give the supporting peaks, the actual reference and its source, and any unexplained peaks. Search queries for public reference sources may contain only technique names, compound/phase names and public reference terms — never measured peak lists, spectra, sample names, file names, paths or other user data. The comparison itself is done locally.
-- When the evidence rests on a single peak or overlapping peaks, name the plausible phases/classes supported by those peaks in natural wording (e.g. 与…相符 / 更接近…), never calling it a reference-spectrum match without an actual comparison.
-- Do not force an assignment for weak or unindexed peaks, and do not infer phase content or abundance from peak height alone. Keep the reply concise rather than padding it with unsolicited caveats or next steps; when the user asks about limitations or what is still needed, answer fully (see `references/reply-contract.md`).
-
-### Fingerprint-spectrum candidates (Raman and FTIR)
-
-- For initial screening, use the model's spectroscopy knowledge to infer plausible candidates directly from the measured peak pattern and recorded technique. Explain which peaks together support the leading candidate. Prefer plausible classes, functional groups, or several candidates when diagnostic peaks are ambiguous.
-- When the user provides or asks to consult references, compare locally with traceable spectra or published peak sets under compatible conditions. Cite the actual reference, explain which peaks agree and which expected peaks are missing within the measured range, and account for resolution and calibration where known. Use relative intensities as supporting evidence where comparable. Search queries for public reference sources may contain only technique names, compound/class names and public reference terms — never measured peak data, sample names, file names or paths. Compare locally and never upload measured data.
-- State the supported class, substance or functional group as the likely match in natural wording (e.g. 与…谱型相符); reserve reference-spectrum match language for comparisons actually performed. Base the inference on the measured spectrum, and leave the source file name, existing identity labels, and uncalibrated confidence percentages out of the evidence. All matching follows the service boundary above.
-
-## Offline single-HTML preview — visible controls
-
-The named preview HTML is fully offline (no network requests).
-
-- **UV-Vis**: cursor readout, wheel zoom, pan/box zoom, peak labels, SVG/PNG/CSV export dialog.
-- **FTIR**: high-wavenumber-left default view, cursor readout, wheel zoom/pan, processing controls (A/%T, baseline, smoothing, range), peak labels and peak list with functional-group hints, multi-spectrum visibility selection (compare/single toggle, select-all), SVG/PNG/CSV export dialog matching main-site export, and the brand action. No file upload, chat, AI or service controls.
-- **PL**: emission/excitation nm axis with counts/counts·s⁻¹/a.u. labels, cursor readout, wheel zoom/pan, measured peak labels, comparable multi-spectrum overlay/stack and visibility selection (select-all), display normalization, in-panel production fitting (model/constraints, residual and fit table), metadata confirmation for unspecified wavelength/kind/unit, SVG/PNG/CSV export dialog matching main-site export, and the brand action. No background subtraction, file upload, chat, AI or service controls; multi-spectrum preview opens directly in comparison, single preview omits the data list.
-- **TRPL**: main-site chart card with info line, cursor readout, Linear/Log Y, reset view, legend visibility, fitted curves and the fit summary footer; comparable multi-spectrum inputs share one comparison chart and legend/selection visibility applies to SVG/PNG/CSV export. The brand action is the last control. `--trpl-refit` uses the embedded preview data for single/double/triple follow-up fits without opening a new chart; mapping/upload/fit-editing controls are not bundled.
-- **Raman**: baseline toggle, read-only automatic peak labels, raw/default toggle when spikes were repaired, cursor readout, zoom/pan, reset, "论文出图" export (SVG, 1200 dpi PNG, CSV). With multiple files, a sample sidebar appears: checkboxes decide which spectra are shown (one ticked → single spectrum view; two or more → 叠加/上下堆叠 with 归一化 available), and export covers the ticked spectra (single or comparison CSV/SVG/PNG).
-
-TRPL spatial-mapping SDT (block type 0x1069) is not importable into the offline preview: only single-point decay curves are supported; point the user to the main-site TRPL Mapping view. Capability boundaries for these modules are listed in `references/capabilities.md`.
+## 离线预览控件摘要
+预览 HTML 全离线（无网络请求），仅使用实际具备的控件，不虚构交互：
+- UV-Vis：游标读数、滚轮缩放、拖拽/框选缩放、峰标签、SVG/PNG/CSV 导出对话框。
+- FTIR：高波数在左、游标、缩放/平移、A/%T、基线、平滑、范围、峰标签与峰列表（官能团提示）、多谱可见性（对照/单谱、全选）、SVG/PNG/CSV 导出及官网入口。
+- PL：nm 轴与单位标签、游标、缩放/平移、实测峰标签、可比多谱叠加/堆叠与选择、显示归一化、拟合面板、元数据确认、SVG/PNG/CSV 导出及官网入口。
+- TRPL：主站图表卡与信息行、游标、Linear/Log Y、重置、图例可见性、拟合曲线与拟合摘要；`--trpl-refit` 复用内嵌数据；不含 mapping/上传/拟合编辑。
+- Raman 点谱：见上文。
+能力边界与格式矩阵见 `references/capabilities.md`；回复规则见 `references/reply-contract.md`。

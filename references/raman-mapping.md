@@ -1,57 +1,36 @@
-# Raman mapping (L6M binary, LabSpec mapping TXT, WITec WIP)
+# Raman 面扫（L6M 二进制、LabSpec mapping TXT、WITec WIP）
 
-Read this file before running or replying to a Raman mapping preview (`kind: raman-mapping`, `raman-mapping-batch`, `raman-mapping-multi`, `raman-mapping-split`). The CLI JSON summary carries `spectralSurvey`; base the reply on it.
+处理或回复 Raman 面扫预览（`kind: raman-mapping`、`raman-mapping-batch`、`raman-mapping-multi`、`raman-mapping-split`）前读取。回复基于 CLI JSON 的 `spectralSurvey`，不要凭空给类别或位置。
 
-**Raman mapping reply template (recommended examples for the per-pixel peak survey; adapt wording and formatting to the data):**
+## 回复要点与示例（按数据调整）
+`spectralSurvey` 提供 `homogeneous`、`fragmented`、`surveyedPixels` / `totalPixels` / `sampled`、`patternCount`、`commonPeaks`、`variablePeaks[]`（`centerCm`、`presentPercent`、`centroidUm`、`extentUm`）、`classes[]`（`id`、`pixelCount`、`sharePercent`、`peaks`、`distinctivePeaks`、`centroidUm`、`extentUm`、`representative`）及 `otherPixels`。逐像素峰检来自自动标注规则（轻平滑谱，cm⁻¹ ≥ 100）。`averagePeakPositions` 与 `bands` 仅作参考值。
 
-Field source: `spectralSurvey` in the CLI JSON supplies `homogeneous`, `fragmented`, `surveyedPixels` / `totalPixels` / `sampled`, `patternCount`, `commonPeaks`, `variablePeaks[]` (`centerCm`, `presentPercent`, `centroidUm`, `extentUm`) and `classes[]` (`id`, `pixelCount`, `sharePercent`, `peaks`, `distinctivePeaks`, `centroidUm`, `extentUm`, `representative`), plus `otherPixels`. Base every statement on the pixel survey: when `homogeneous` is false the average spectrum is only a mixture of all pixels and must not be presented as the sample spectrum. `averagePeakPositions` and `bands` remain reference values only.
+- **`homogeneous: false`**：平均谱只是所有像素的混合，**不能当作样品谱**。可这样组织（示例，可按数据调整）：
+  ```text
+  已生成交互预览 `<file>`。
+  这是 <nx>×<ny> 的拉曼面扫（<N> 条谱，<xmin>–<xmax> cm⁻¹）；逐像素峰检（<全部像素/抽样 n/N>）发现 <patternCount> 种峰型组合，主要谱型如下。
+  | 谱型（像素占比） | 特征峰（cm⁻¹） | 空间分布 |
+  |---|---|---|
+  | <class（sharePercent%）> | <peaks> | <质心 X=…、Y=… µm；集中区域或散布> |
+  - 各主要谱型：峰位 → 振动归属 → 可能的物质/物相候选（说明证据强弱），并给占比与分布。
+  - 总体：面内有哪些谱型、占比和位置；`otherPixels` > 0 时说明另有少量/过渡峰型像素。
+  ```
+- **`homogeneous: true`**：全部像素峰位一致（`commonPeaks`），平均谱可代表整片；按实测峰位与可能归属/谱型解读。
+- **`fragmented: true`**（列出的类别覆盖不足 60%）：不把类别表当作干净的物质清单。报告 `patternCount`、共有峰与主要 `variablePeaks` 及其 `presentPercent`，解释哪些可变带共同出现及集中区域（`centroidUm`/`extentUm`，最多用前几个类别作例），明确说这是非均匀/连续混合的多种谱型，而非少数离散物质。
 
-Heterogeneous map (`homogeneous: false`) — use the class table:
+通用规则：
+- 只列 `classes` 中实际存在的类别，按占比从大到小最多五个；用 `distinctivePeaks` 区分谱型（如某类多一条 1714 cm⁻¹ 带），不要把同一峰单照抄到每行；没有 `distinctivePeaks` 的类别写“仅共有峰”。
+- 位置与分布用 JSON 的 `centroidUm` / `extentUm` / `representative`（µm 原值）；`extentUm` 覆盖整片时写“散布在全片”。`otherPixels` 是少量/过渡像素，不据此宣称单独物质。
+- 不把面扫结果说成化合物鉴定；归属与候选写成推断。
 
-```text
-已生成交互预览 `<file>`。
+## 离线预览
+L6M 二进制（`LabSpec6` 魔数 + `typm/SpIm` 面扫类型）、LabSpec mapping TXT 与 WITec `.wip` 二维扫描。预览沿用主站 Raman 面扫工作台的视觉与交互习惯：无模块标题栏；单数据集占满宽度无侧栏，合并的多扫描 WIP 预览显示左侧 `数据` 列表；区域小于 780×320 px 时切换 `图像 / 光谱` 紧凑页签。默认处理后的强度矩阵完整内嵌。
+- 工具栏：`查看原始数据/重置处理`、`寻找组分`、`Filter Viewer`、`成像指标`（仅 Height/Area/Position/Width/Mean）、`导出`，以及与导出同行、位于其右侧的 `在 SpectraFlow 处理` 官网入口。
+- 交互：总览 color scale 可编辑；上下/左右翻转与 LabSpec 显示平滑（仅显示）；Filter Viewer 含两位小数的信号带输入、默认勾选的基线、可拖动选择；`寻找组分`（自动 1–8 无预设数量、添加当前点为新组分、清空、导出全部组分、平均光谱 Average/Reset、组分谱解混 apply/reset/undo、组分+残差列表含占比、参考谱面板）；`图像混色`（颜色相加/最亮图层/按层透明叠加、图层颜色/可见性/不透明度/拖动排序、color-scale 弹出、导出混色图 PNG）；像素谱（游标读数、缩放/平移、Auto range、可编辑端点）；导出对话框（当前图像 PNG、当前拉曼光谱或组分谱图 PNG、当前拉曼光谱或组分光谱 CSV）。
+- 不含：平均谱切换、常驻状态说明、手动处理、提取峰列表的操作或其他图像工作台页签；不含指纹初筛或化学鉴定。不虚构这些交互。
+- 多个面扫文件（L6M 或 LabSpec mapping TXT）可在一次 `--technique raman` 中传入：各在源文件旁生成 `<data>-raman preview.html`，JSON 为 `kind: "raman-mapping-multi"`，含 `previews[]`（`sourceFile`、`previewFile` 及对应映射摘要）；单个面扫返回 `kind: "raman-mapping"`。每个预览单独交付并写明来源与文件名。预览默认写在源文件旁，不另拷 CSV/SVG/PNG。
 
-这是 <nx>×<ny> 的拉曼面扫（<N> 条谱，<xmin>–<xmax> cm⁻¹）；逐像素峰检（<全部 N 个像素 / 抽样 n/N 个像素>）发现 <patternCount> 种峰型组合，占比较高的谱型如下。
-
-| 谱型（像素占比） | 特征峰（cm⁻¹） | 空间分布 |
-|---|---|---|
-| <class-1（<sharePercent>%）> | <class-1 peaks> | <质心 X=…、Y=… µm；集中区域或散布> |
-| <class-2（<sharePercent>%）> | <class-2 peaks> | <…> |
-
-- **<class-1 特征峰位>**：<振动归属>，对应 **<物质/物相候选>**，占 <sharePercent>%，<分布位置>。
-- **<class-2 特征峰位>**：<振动归属>，对应 **<物质/物相候选>**，占 <sharePercent>%，<分布位置>。
-- **总体**：<一句话概括面内有哪些谱型/物质，各占多少、分布在哪里；`otherPixels` > 0 时带一句“另有 X% 像素为少量/过渡峰型”>。
-```
-
-Homogeneous map (`homogeneous: true`) — the average spectrum represents the whole map:
-
-```text
-已生成交互预览 `<file>`。
-
-这是 <nx>×<ny> 的拉曼面扫（<N> 条谱，<xmin>–<xmax> cm⁻¹）；逐像素峰检（<…>）显示全部像素峰位一致：<commonPeaks> cm⁻¹，平均谱可代表整片。
-
-| 样品 | 特征峰（cm⁻¹） |
-|---|---|
-| 全片 | <peaks> |
-
-<2–4 short sentences: 峰位 → 振动/跃迁归属 → 与哪类物质/物相/层数相符。>
-```
-
-Rules for both: list only classes present in `spectralSurvey.classes` (largest share first, up to five); use `distinctivePeaks` to tell classes apart (e.g. one class carries an extra 1714 cm⁻¹ band); never copy one peak list into every row or invent a class; describe position from `centroidUm` / `extentUm` / `representative` (µm as in the JSON) and say "散布在全片" when the extent covers the whole map; a class with no `distinctivePeaks` is "仅共有峰"; pixels in `otherPixels` are a minor/transition group, not a separate substance claim.
-
-Fragmented map (`homogeneous: false`, `fragmented: true` — the listed classes cover less than 60% of pixels, so no few classes dominate): do not present the class table as the substance list. Describe the data with the shared peaks, `patternCount` and the main `variablePeaks` with their `presentPercent`; in the interpretation describe which variable bands co-occur and where they concentrate (use `variablePeaks` `centroidUm`/`extentUm` and the top `classes` only as examples), and say plainly that the map is a heterogeneous/continuous mixture with several spectral types rather than a few discrete substances. Follow the same default reply order (delivery → data → interpretation); bolding a few key facts is optional.
-
-## Response style — Raman mapping
-
-- **Raman mapping:** the mapping template above is the recommended example. Data section = scan size / spectra / range + pixel-survey result (`homogeneous` all-pixel agreement, or the class table with pixel share, characteristic peaks and spatial distribution, or shared/variable peaks when `fragmented`); interpretation = one line per main spectral class (peak set → vibration/phase assignment → likely substance/phase candidate → where it sits) and a final overall line summarizing which spectral types/substances are present; when `fragmented` describe the variable bands and their regions as a heterogeneous mixture; use the average spectrum only when the survey says all pixels agree. Bolding class lead-ins and conclusions is encouraged but optional.
-
-## Offline preview notes
-
-- **Raman mapping**: L6M binary (content-detected by `LabSpec6` magic + `typm/SpIm` map type), LabSpec mapping TXT and WITec `.wip` 2D scans. A confirmed mapping file opens the main-site Raman mapping workspace look: no module title bar; a single dataset takes the full width with no data sidebar (a combined multi-scan WIP preview shows the left `数据` list); when the data area is narrower than 780 px or shorter than 320 px the preview switches to the compact `图像 / 光谱` tabs. The default-processed intensity matrix is embedded in full. Toolbar: `查看原始数据/重置处理`, `寻找组分`, `Filter Viewer`, `成像指标` (only Height/Area/Position/Width/Mean), `导出`, and the `在 SpectraFlow 处理` action immediately right of 导出 on the same row. Includes: overview span map with editable color scale; 上下/左右翻转 and LabSpec display smoothing (display only); Filter Viewer with two-decimal signal-band inputs, baseline checkbox on by default and draggable selection on the pixel spectrum; 寻找组分 (自动寻找 1–8 with no default count, 添加当前点为新组分, 清空, 导出全部组分, 平均光谱 Average/Reset, 组分谱解混 apply/reset/undo, component + residual list with share %, reference spectrum pane); 图像混色 float (颜色相加 / 最亮图层 / 按层透明叠加, layer color / visibility / opacity / drag order / color-scale popover, 导出混色图 PNG); pixel spectrum (cursor readout, zoom/pan, Auto range, editable endpoints); and the main-site 导出预览 dialog (当前图像 PNG, 当前拉曼光谱 or 组分谱图 PNG, 当前拉曼光谱 or 组分光谱 CSV). It does not include 平均谱 switching, a permanent status caption, 手动处理, extract-to-point-list actions or the other image-workbench tabs; no fingerprint screening or chemical identification.
-  - Several mapping files (L6M or LabSpec mapping TXT) may be passed to one `--technique raman` command: each produces its own `<data>-raman preview.html` next to its source, and the JSON is `kind: "raman-mapping-multi"` with `previews[]` (`sourceFile`, `previewFile`, plus that file's mapping summary). One mapping input returns `kind: "raman-mapping"`.
-
-## Mapping capability boundary
-
-- **Raman mapping pixel survey**: `spectralSurvey` uses every pixel when a map has up to ~2000 pixels; larger maps are sampled on a regular grid (`sampled: true`, `surveyedPixels` / `totalPixels`) and percentages refer to surveyed pixels. Each pixel's peaks come from the automatic annotation rule on a lightly smoothed spectrum (cm⁻¹ ≥ 100). Classes group pixels by variable peaks (present in ≥15% and <85% of surveyed pixels); peaks outside that range are treated as shared or incidental. `fragmented: true` means listed classes cover <60% of surveyed pixels — report the shared/variable peaks and their regions instead of a clean class table. The preview UI is unchanged (average spectrum, per-band maps and interactive 寻找组分 remain available).
-
-Related limits (non-importable LabSpec `typm=Video`, TRPL mapping, etc.) are in `references/capabilities.md`.
+## 能力边界
+- 像素级峰检：不超过约 2000 像素时用全部像素；更大的图按规则网格抽样（`sampled: true`，百分比按被调查像素计）。可变峰为在 ≥15% 且 <85% 调查像素中出现的峰；其余视为共有或偶发。`fragmented: true` 表示列出类别覆盖 <60% 调查像素，改用可变峰与区域描述；预览 UI 不变（平均谱、逐带图与交互寻找组分仍可用）。
+- 大型面扫：单文件预览内嵌完整默认处理矩阵，可能达数十 MB（如 59.5 MB L6M / 240 MB WIP 约 78–89 MB），打开可能较慢；多扫描 WIP 预览合计超过 20 MB 时按扫描拆成各一个 preview，放在源文件旁 `<base>-previews/` 子目录；单文件大面扫保持完整，不静默降采样或截断。
+- 不可导入格式（如 LabSpec `typm=Video`、TRPL 面扫）见 `references/capabilities.md`。
