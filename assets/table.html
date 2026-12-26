@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SpectraFlow · 数据预览</title>
+<style>
+:root{color-scheme:light;--ink:#182e3e;--muted:#526979;--line:#dce5ea;--accent:#007871;--soft:#e8f6f2}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:#f4f7f9;font:14px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC",sans-serif;font-variant-numeric:tabular-nums}
+main{width:min(1160px,96%);margin:0 auto;padding:20px 0 44px}
+header,.brand,.row,.controls,.actions,.legend,.key,.pagination,.chart-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header,.row,.chart-head{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:15px}
+.brand{font-size:17px;font-weight:680;letter-spacing:-.4px}
+.brand svg{width:31px;height:31px}
+.sub,small,.hint{font-size:12px;color:var(--muted);font-weight:400;letter-spacing:0}
+.sub{border-left:1px solid #cbd8df;padding-left:12px;margin-left:3px}
+h1{font-size:clamp(21px,3vw,30px);line-height:1.3;margin:22px 0 5px;overflow-wrap:anywhere;letter-spacing:-.02em}
+h2{font-size:16px;margin:0}
+p{margin:0}
+#note{margin:8px 0;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--muted)}
+button,select{font:inherit;font-size:13px;font-weight:510;color:var(--ink);border-radius:8px;background:white;border:1px solid #cbd9e1;cursor:pointer;padding:8px 12px;max-width:100%}
+button:enabled:hover,select:hover{border-color:var(--accent);color:var(--accent)}
+button:disabled{opacity:.43;cursor:default}
+button:focus-visible,select:focus-visible,canvas:focus-visible{outline:3px solid #57bcb1;outline-offset:2px}
+#download{background:var(--accent);border-color:var(--accent);color:white;display:inline-flex;align-items:center;gap:6px}
+#download:enabled:hover{background:#005e59;color:white}
+.panel{margin:18px 0;background:white;border-radius:14px;border:1px solid var(--line);box-shadow:0 2px 4px #23384904;overflow:hidden}
+.toolbar{padding:16px 19px;gap:14px}
+.controls label,.actions label{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:center;min-width:0}
+select{min-height:36px;max-width:min(310px,45vw);text-overflow:ellipsis}
+input{accent-color:var(--accent)}
+.legend{gap:7px;padding:0 19px 15px;max-height:168px;overflow:auto}
+.key{gap:7px;border:1px solid var(--line);border-radius:8px;padding:5px 10px;max-width:100%;cursor:pointer;font-size:13px;overflow-wrap:anywhere}
+.key input{margin:0;width:15px;height:15px;accent-color:var(--series)}
+.key:has(:checked){background:color-mix(in srgb,var(--series) 6%,white);border-color:color-mix(in srgb,var(--series) 30%,white)}
+.plain{border:0;background:transparent;color:var(--accent);padding:5px 8px}
+#status{background:#f7fafb;padding:10px 19px;border-block:1px solid var(--line);font-size:12px;gap:5px}
+#position{font-weight:600;overflow-wrap:anywhere}
+#plots{padding:0 18px;max-height:78vh;overflow:auto}
+.chart{padding:16px 0 5px}
+.chart+.chart{border-top:1px solid var(--line)}
+.chart-head{gap:6px;min-height:25px}
+.chart-head strong{font-size:13px;overflow-wrap:anywhere}
+.values{display:flex;gap:5px 18px;flex-wrap:wrap}
+.values span{font-size:12px;overflow-wrap:anywhere}
+.values b{font-size:14px;margin-left:6px}
+canvas{display:block;width:100%;height:212px;cursor:crosshair;touch-action:pan-y}
+.chart:only-child canvas{height:clamp(255px,41vh,445px)}
+.plot{position:relative}
+.cursor{position:absolute;inset:0;pointer-events:none}
+#empty{padding:44px 10px;text-align:center;color:var(--muted)}
+#axis{font-size:13px;text-align:center;padding:0 10px 15px;overflow-wrap:anywhere}
+.foot{border-top:1px solid var(--line);padding:12px 19px;gap:8px}
+#scope{color:var(--muted);font-size:13px}
+#records{padding:14px 19px}
+#sheet{overflow:auto;max-height:420px}
+table{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap;font-size:13px;text-align:right}
+th,td{padding:9px 16px;border-top:1px solid #e7eef2;max-width:38ch;white-space:pre-wrap;overflow-wrap:anywhere;min-width:85px}
+thead th{background:#f4f8fa;position:sticky;top:0;color:var(--muted);font-size:12px;z-index:1}
+th:first-child{position:sticky;left:0;background:#f4f8fa;min-width:55px}
+thead th:first-child{z-index:2}
+tbody tr{cursor:pointer}
+tbody tr:hover td,tbody tr:hover th{background:#f0f6fa}
+tbody tr.active td,tbody tr.active th{background:var(--soft);color:#005b56;font-weight:600}
+.muted{color:#8699a5}
+#warning{margin-top:6px;font-size:13px;color:#81531a}
+@media(max-width:620px){
+ main{width:100%;padding:14px 10px 25px}
+ .toolbar,#records,.foot,#status{padding:12px}
+ #plots{padding:0 9px;max-height:none}
+ .legend{padding:0 12px 12px}
+ .controls,.actions{gap:7px}
+ .controls label{max-width:100%}
+ button,select{padding:8px 9px;min-height:37px}
+ .key{min-height:36px}
+ .plot canvas{height:195px}
+ .chart-head{padding:0 4px}
+ th,td{padding:9px 10px}
+ h1{margin-top:16px}
+ .panel{margin:14px 0}
+}
+</style>
+<main>
+<header><div class="brand"><svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" fill="#007871" rx="9"/><path d="M4 19h5l4-11 5 17 4-12 2 6h4" stroke="white" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>SpectraFlow<span class="sub">数据预览</span></div><small>离线文件</small></header>
+<h1 id="name"></h1>
+<p class="hint" id="meta"></p><p id="note"></p><p id="warning"></p>
+<noscript>请在支持 JavaScript 的浏览器中打开此文件。</noscript>
+<section class="panel">
+<div class="row toolbar">
+<div class="controls"><label>横轴<select id="x"></select></label><label><input type="checkbox" id="separate">独立纵轴</label></div>
+<div class="actions"><button id="reset">重置范围</button><small id="selection"></small><button id="all" class="plain">全选</button><button id="none" class="plain">清空</button></div>
+</div>
+<div class="legend" id="channels"></div>
+<div class="row" id="status"><span id="position" aria-live="polite"></span><span class="hint">悬停读数 · 点按锁定或解除 · 横向拖动按最近有效横轴采样点吸附放大 · 方向键逐行查看</span></div>
+<div id="plots"></div>
+<p id="axis"></p>
+<div class="row foot"><span id="scope"></span>
+<div class="actions"><label>导出<select id="range"><option value="all">全部行</option><option value="view">图内范围</option></select></label>
+<button id="download"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-linecap="round" stroke-width="1.7" aria-hidden="true"><path d="M10 2v10m-4-4 4 4 4-4M3 13v4h14v-4"/></svg>导出 CSV</button></div></div>
+</section>
+<section class="panel">
+<div class="row" id="records"><h2>数据表 <small>全部列 · 点行定位</small></h2>
+<div class="pagination"><button id="prev" aria-label="上一页">上一页</button><small id="page"></small><button id="next" aria-label="下一页">下一页</button></div></div>
+<div id="sheet"><table><thead id="head"></thead><tbody id="body"></tbody></table></div>
+</section>
+<p class="hint">数据表保留输入顺序。曲线按采集顺序连接，缺测处断开。仅相同单位标签的通道默认共用纵轴。CSV 保留选中通道和横轴，文本中的潜在公式会加单引号。图内范围显示吸附后的实际横轴边界与行数，导出与图一致。</p>
+</main>
+<script id="spectraflow-data" type="application/json">__SPECTRAFLOW_DATA__</script>
+<script>(()=>{function fe(e){let t=e.trim();if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(t))return null;let n=Number(t);return Number.isFinite(n)?n:null}function me(e){return e.match(/(?:\(([^()]+)\)|\[([^\[\]]+)\]|（([^（）]+)）)\s*$/)?.slice(1).find(Boolean)?.trim()??""}function Me(e){return'"'+(/^\s*[=+@-]/.test(e)&&fe(e)===null?"'"+e:e).replace(/"/g,'""')+'"'}function ke(e,t,n,i){if(!i.length||!t.length)return"";let m=[[n===-1?"\u884C\u53F7":e.columns[n],...i.map(h=>e.columns[h])].map(Me).join(",")];for(let h of t){let a=e.rows[h];m.push([n===-1?String(h+1):a[n],...i.map(l=>a[l])].map(Me).join(","))}return m.join(`\r
+`)+`\r
+`}function Se(e,t,n){if(!Number.isFinite(t)||!Number.isFinite(n))return null;let i=null,r=null,m=1/0,h=1/0;for(let a of e){if(typeof a!="number"||!Number.isFinite(a))continue;let l=Math.abs(a-t);(l<m||l===m&&(i===null||a<i))&&(i=a,m=l);let k=Math.abs(a-n);(k<h||k===h&&(r===null||a<r))&&(r=a,h=k)}return i===null||r===null?null:i<=r?[i,r]:[r,i]}function Ee(e,t){let n=[];for(let i=0;i<e.length;i++){let r=e[i];typeof r!="number"||!Number.isFinite(r)||t&&(r<t[0]||r>t[1])||n.push(i)}return n}var s=e=>document.getElementById(e),f=(e,t,n="",i="")=>{let r=document.createElement(e);return r.className=i,r.textContent=n,t.append(r),r},z=JSON.parse(s("spectraflow-data").textContent),{columns:j,rows:L,numeric:M}=z,Ce=j.map((e,t)=>e.trim()?j.indexOf(e)!==j.lastIndexOf(e)?e+" \xB7 \u5217 "+(t+1):e:"\u5217 "+(t+1)),W=e=>e===-1?"\u884C\u53F7":Ce[e],he=["#007b76","#4b63c9","#c35c20","#9b4aaa","#2479aa","#9a6d04","#b43962","#467f39"],re=new Map(M.map((e,t)=>[e,he[(t+(z.x===M[0]?he.length-1:0))%he.length]])),$=new Map(M.map(e=>[e,L.map(t=>fe(t[e]))])),de=L.map((e,t)=>t);$.set(-1,de.map(e=>e+1));var Z=s("x"),se=s("range"),Le=s("separate"),Re=s("download"),d=z.x,F=new Set(M.filter(e=>e!==d).slice(0,8)),w=null,x=[],B=[],q=!1,C=-1,X=0,U=Math.min(50,Math.ceil(2500/j.length)),y=e=>$.get(d)[e],ie=()=>M.filter(e=>e!==d&&F.has(e)),Ie=()=>se.value==="all"?de:x,Ne=([e,t])=>e===t?String(e):String(e)+"\u2013"+String(t),le=[];function Te(e,t,n){if(e===t)return[{value:e,text:String(Number(e.toPrecision(13)))}];let i=(t-e)/n,r=10**Math.floor(Math.log10(i)),m=([1,2,2.5,5,10].find(l=>l*r>=i)??10)*r,h=Math.ceil(e/m-1e-9),a=[];for(let l=0;l<=n+1;l++){let k=(h+l)*m;if(!Number.isFinite(k)||k>t+m*1e-9)break;a.push({value:k,text:String(Number(k.toPrecision(13)))})}return a.length<2||new Set(a.map(l=>l.text)).size!==a.length?[e,t].map(l=>({value:l,text:String(l)})):a}s("name").textContent=z.sourceFile;s("note").textContent=z.note;s("meta").textContent=L.length.toLocaleString()+" \u6761\u8BB0\u5F55\u3000\xB7\u3000"+M.length+" \u4E2A\u6570\u503C\u5217\u3000\xB7\u3000"+(j.length-M.length)+" \u5217\u4EC5\u5728\u8868\u4E2D\u663E\u793A";if(M.length>1)for(let e of M)Z.add(new Option(W(e),String(e)));Z.add(new Option("\u884C\u53F7\uFF08\u91C7\u96C6\u987A\u5E8F\uFF09","-1"));Z.value=String(d);var Fe=f("tr",s("head"));f("th",Fe,"#");for(let e of Ce)f("th",Fe,e);function ae(){let e=X*U;s("body").replaceChildren();for(let t=e;t<Math.min(L.length,e+U);t++){let n=f("tr",s("body"));n.id="r"+t,t===C&&n.classList.add("active"),f("th",n,String(t+1)),L[t].forEach((i,r)=>f("td",n,i||"\u2014",F.has(r)||r===d?"":"muted")),n.onclick=()=>{w&&!x.includes(t)&&(w=null,K()),oe(t)}}s("page").textContent=e+1+"\u2013"+Math.min(L.length,e+U)+" / "+L.length,s("prev").disabled=!X,s("next").disabled=e+U>=L.length,s("sheet").scrollTop=0}function ge(e){s("r"+C)?.classList.remove("active"),C=e,s("r"+e)?.classList.add("active");let t=e<0?"\u5728\u56FE\u4E0A\u79FB\u52A8\u4EE5\u67E5\u770B\u540C\u4E00\u884C\u7684\u5404\u901A\u9053\u6570\u503C":(q?"\u5DF2\u9501\u5B9A\u3000":"")+"\u7B2C "+(e+1)+" \u884C"+(d<0?"":"\u3000"+W(d)+"  "+(L[e][d]||"\u7F3A\u6D4B"));s("position").textContent=t;for(let n of le)n.mark()}function oe(e){if(q=e>=0,ge(e),e<0)return;X!==Math.floor(e/U)&&(X=Math.floor(e/U),ae());let t=s("sheet"),n=s("r"+e).getBoundingClientRect(),i=t.getBoundingClientRect();(n.top<i.top+s("head").offsetHeight||n.bottom>i.bottom)&&(t.scrollTop+=n.top-i.top-i.height/2)}function Pe(){let e=Ie().length,t=ie().length,n=w&&se.value==="view"?"\u56FE\u5185 "+Ne(w)+"\u3000\xB7\u3000":"";s("scope").textContent=t?n+"\u6A2A\u8F74 + "+t+" \u4E2A\u901A\u9053\u3000\xB7\u3000"+e.toLocaleString()+" \u884C":"\u8BF7\u81F3\u5C11\u9009\u62E9\u4E00\u4E2A\u901A\u9053",Re.disabled=!t||!e}function Ae(e,t){let n=1/0,i=-1/0;for(let m of t){let h=$.get(m);for(let a of e){let l=h[a];l!=null&&(n=Math.min(l,n),i=Math.max(l,i))}}if(n>i)return[0,1];let r=n===i?Math.abs(n)*.05||1:t[0]===d?0:(i-n)*.08;return[n-r,i+r]}function Oe(e,t){let n=f("div",s("plots"),"","chart"),i=f("div",n,"","chart-head"),r=e.length===1?W(e[0]):me(j[e[0]]);f("strong",i,r);let m=f("div",i,"","values"),h=e.map(o=>{let u=f("span",m,e.length>1?W(o):"");return u.style.color=re.get(o),f("b",u,"\u2014")}),a=f("div",n,"","plot"),l=f("canvas",a),k=f("canvas",a,"","cursor");l.tabIndex=0,l.setAttribute("aria-label",r+"\uFF1B\u5DE6\u53F3\u65B9\u5411\u952E\u9009\u62E9\u6570\u636E\u884C\uFF0CEscape \u53D6\u6D88\u9501\u5B9A");let c=l.getContext("2d"),g=k.getContext("2d"),[V,pe]=t,[ue,be]=Ae(x,e),ee=pe-V,D=0,te=0,v=0,P=0,_=0,Y=o=>ee===0?(v+P)/2:v+(o-V)/ee*(P-v),J=o=>_-(o-ue)/(be-ue)*(_-12),xe=o=>ee===0?V:V+(o-v)/(P-v)*ee,p=null;function we(){D=l.clientWidth,te=l.clientHeight;let o=Math.min(devicePixelRatio||1,3);for(let b of[l,k])b.width=Math.round(D*o),b.height=Math.round(te*o),b.getContext("2d").scale(o,o);c.font="11px -apple-system, system-ui, sans-serif",c.textBaseline="middle",c.fillStyle="#556c7a",c.strokeStyle="#e5ecf0";let u=Te(ue,be,6);v=D<450?57:78,P=D-12,_=te-29,c.textAlign="right";for(let{value:b,text:E}of u)c.fillText(E,v-9,J(b),v-10),c.beginPath(),c.moveTo(v,J(b)),c.lineTo(P,J(b)),c.stroke();c.textAlign="center";let N=Math.max(2,Math.floor((P-v)/75)),S=Te(V,pe,N),A=(P-v)/Math.max(1,S.length);for(let{value:b,text:E}of S){let R=Math.min(A-4,c.measureText(E).width)/2;c.fillText(E,Math.max(R,Math.min(D-R,Y(b))),_+17,A-4)}c.lineWidth=1.8,c.lineJoin="round";for(let b of e){let E=$.get(b);c.strokeStyle=c.fillStyle=re.get(b),c.beginPath();let R=-2;for(let T of x){let I=E[T];if(I===null)continue;let H=Y(y(T)),O=J(I);R===T-1?c.lineTo(H,O):c.moveTo(H,O),(x.length<90||R!==T-1)&&c.fillRect(H-1.7,O-1.7,3.4,3.4),R=T}c.stroke()}G()}function G(){g.clearRect(0,0,D,te);for(let u=0;u<e.length;u++)h[u].textContent=C<0?"\u2014":L[C][e[u]]||"\u7F3A\u6D4B";if(p&&Math.abs(p.end-p.start)>=6&&(g.fillStyle="#00787120",g.fillRect(p.start,12,p.end-p.start,_-12)),C<0||y(C)===null)return;let o=Y(y(C));g.strokeStyle=q?"#007871":"#80959f",g.setLineDash([4,3]),g.beginPath(),g.moveTo(o,12),g.lineTo(o,_),g.stroke(),g.setLineDash([]);for(let u of e){let N=$.get(u)[C];N!==null&&(g.beginPath(),g.arc(o,J(N),4.5,0,Math.PI*2),g.fillStyle=re.get(u),g.fill(),g.strokeStyle="white",g.stroke())}}let Q=o=>Math.max(v,Math.min(P,o.clientX-l.getBoundingClientRect().left));function ve(o){let u=Q(o),N=o.clientY-l.getBoundingClientRect().top,S=-1,A=1/0,b=1/0,E=0,R=B.length;for(;E<R;){let I=E+R>>>1;Y(y(B[I]))<u?E=I+1:R=I}let T=Math.max(0,E-1);for(;T>0&&y(B[T-1])===y(B[T]);)T--;for(let I=T;I<B.length;I++){let H=B[I],O=Math.abs(Y(y(H))-u);if(O>A)break;let ne=1/0;for(let He of e){let ye=$.get(He)[H];ye!==null&&(ne=Math.min(ne,Math.abs(J(ye)-N)))}(O<A||ne<b)&&(S=H,A=O,b=ne)}return S}l.onpointerdown=o=>{!o.isPrimary||o.button!==0||(l.setPointerCapture(o.pointerId),p={id:o.pointerId,start:Q(o),end:Q(o)})},l.onpointermove=o=>{p?.id===o.pointerId?(p.end=Q(o),G()):!q&&!p&&ge(ve(o))},l.onpointercancel=()=>{p=null,G()},l.onpointerup=o=>{if(!p||p.id!==o.pointerId)return;let u=p.start,N=Q(o);if(p=null,Math.abs(u-N)>=6){let S=Se(x.map(A=>y(A)),xe(u),xe(N));S?(w=S,K()):G()}else{let S=ve(o);oe(q&&C===S?-1:S)}},l.onkeydown=o=>{if(o.key==="Escape"&&oe(-1),!["ArrowLeft","ArrowRight"].includes(o.key))return;o.preventDefault();let u=x.indexOf(C)+(o.key==="ArrowLeft"?-1:1);oe(x[Math.max(0,Math.min(x.length-1,u))]??-1)},le.push({draw:we,mark:G}),we()}function K(){le.length=0,s("plots").replaceChildren(),q=!1;let e=de.filter(r=>y(r)!==null);x=Ee(e.map(r=>y(r)),w).map(r=>e[r]),B=x.slice().sort((r,m)=>y(r)-y(m));let t=new Map;for(let r of ie()){let m=me(j[r]),h=Le.checked||!m?"column:"+r:"unit:"+m;t.has(h)||t.set(h,[]),t.get(h).push(r)}let n=L.length-e.length;s("warning").textContent=n?"\u6A2A\u8F74\u7F3A\u6D4B "+n+" \u884C\uFF0C\u4FDD\u7559\u5728\u6570\u636E\u8868\u4E0E\u5168\u90E8\u884C\u5BFC\u51FA\u4E2D\u3002":"",s("selection").textContent="\u901A\u9053 "+ie().length+" / "+(M.length-+(d!==-1)),s("axis").textContent=t.size?W(d)+"\u3000\xB7\u3000"+(w?Ne(w)+"\u3000\xB7\u3000":"")+x.length.toLocaleString()+" \u884C"+(w?"\uFF08\u5C40\u90E8\uFF09":""):"",s("reset").disabled=!w,ge(-1);let i=w??Ae(x,[d]);for(let r of t.values())Oe(r,i);t.size||(f("p",s("plots"),"\u9009\u62E9\u4E0A\u65B9\u901A\u9053\u4EE5\u67E5\u770B\u66F2\u7EBF").id="empty"),ae(),Pe()}function ce(){s("channels").replaceChildren();for(let e of M){if(e===d)continue;let t=f("label",s("channels"),"","key");t.style.setProperty("--series",re.get(e));let n=f("input",t);n.type="checkbox",n.checked=F.has(e),n.onchange=()=>{n.checked?F.add(e):F.delete(e),K()},f("span",t,W(e))}K()}Z.onchange=()=>{let e=d;d=Number(Z.value),e!==-1&&F.add(e),F.delete(d),w=null,ce()};Le.onchange=K;s("all").onclick=()=>{F=new Set(M.filter(e=>e!==d)),ce()};s("none").onclick=()=>{F.clear(),ce()};s("reset").onclick=()=>{w=null,K()};se.onchange=Pe;Re.onclick=()=>{let e=ke(z,Ie(),d,ie());if(!e)return;let t=URL.createObjectURL(new Blob(["\uFEFF",e],{type:"text/csv;charset=utf-8"})),n=f("a",document.body);n.download=z.sourceFile.replace(/\.[^.]*$/,"")+"-"+se.value+".csv",n.href=t,n.click(),n.remove(),setTimeout(()=>URL.revokeObjectURL(t),3e4)};s("prev").onclick=()=>{X--,ae()};s("next").onclick=()=>{X++,ae()};ce();new ResizeObserver(()=>le.forEach(e=>e.draw())).observe(s("plots"));})();
+</script>
+</html>

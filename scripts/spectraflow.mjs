@@ -6360,6 +6360,118 @@ function prepareSeries(name, content, ordinate) {
   return { preview, summary };
 }
 
+// src/agentSkills/spectraflow/table.ts
+function sampleNumber(raw) {
+  const s = raw.trim();
+  if (!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+var missing = (s) => /^(?:n\/?a|nan|null|--?|—)?$/i.test(s.trim());
+function parseDelimited(text2) {
+  const counts = /* @__PURE__ */ new Map([["	", 0], [";", 0], [",", 0]]);
+  let quoted = false;
+  for (const c of text2) {
+    if (c === '"') quoted = !quoted;
+    if (quoted) continue;
+    if (c === "\n" || c === "\r") break;
+    if (counts.has(c)) counts.set(c, counts.get(c) + 1);
+  }
+  const sep2 = [...counts].sort((a, b) => b[1] - a[1])[0][0];
+  const result = [];
+  let row = [], field = "", closed = false;
+  quoted = false;
+  for (let i = 0; i <= text2.length; i++) {
+    const c = text2[i] ?? "\n";
+    if (quoted) {
+      if (c !== '"') field += c;
+      else if (text2[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else {
+        quoted = false;
+        closed = true;
+      }
+    } else if (c === sep2 || c === "\n" || c === "\r") {
+      if (c !== sep2 && !row.length && !field && !closed) continue;
+      row.push(field);
+      field = "";
+      closed = false;
+      if (c !== sep2) {
+        result.push(row);
+        if (result.length * row.length > 21e5) throw new Error("\u8BB0\u5F55\u8FC7\u591A\uFF0C\u8BF7\u5148\u6309\u76EE\u6807\u533A\u95F4\u6216\u901A\u9053\u62C6\u5206\u3002");
+        row = [];
+      }
+    } else if (c === '"' && !field && !closed) quoted = true;
+    else if (closed || c === '"') throw new Error("\u5F15\u53F7\u6216\u5206\u9694\u7B26\u4E0D\u5339\u914D\uFF0C\u8BF7\u5148\u8F6C\u6362\u4E3A\u89C4\u8303 CSV/TSV\u3002");
+    else field += c;
+  }
+  if (quoted) throw new Error("\u8868\u683C\u672B\u5C3E\u7684\u5F15\u53F7\u672A\u95ED\u5408\u3002");
+  return result;
+}
+function prepareTable(sourceFile, input, options = {}) {
+  const text2 = input.replace(/^\uFEFF/, "").replace(/^[\r\n]+/, "");
+  if (text2.includes("\0")) throw new Error("--table \u9700\u8981 UTF-8 \u8868\u683C\u6216 JSON\u3002");
+  let columns, rows2, note = "";
+  if (text2.trimStart().startsWith("{")) {
+    const obj = JSON.parse(text2);
+    if (options.noHeader || !Array.isArray(obj.columns) || !Array.isArray(obj.rows) || !obj.columns.every((v) => typeof v === "string")) throw new Error("JSON \u9700\u8981 columns \u5217\u540D\u548C rows \u884C\u6570\u7EC4\u3002");
+    columns = obj.columns;
+    note = typeof obj.note === "string" ? obj.note : "";
+    rows2 = obj.rows.map((row) => {
+      if (!Array.isArray(row)) throw new Error("rows \u4E2D\u7684\u6BCF\u4E00\u884C\u90FD\u5E94\u4E3A\u6570\u7EC4\u3002");
+      return row.map((cell) => {
+        if (cell === null) return "";
+        if (typeof cell === "string" || Number.isFinite(cell)) return String(cell);
+        throw new Error("\u5355\u5143\u683C\u53EA\u63A5\u53D7\u5B57\u7B26\u4E32\u3001\u6709\u9650\u6570\u503C\u6216 null\u3002");
+      });
+    });
+  } else {
+    rows2 = parseDelimited(text2);
+    if (!rows2.length) throw new Error("\u6CA1\u6709\u53EF\u9884\u89C8\u7684\u8BB0\u5F55\u3002");
+    const first = rows2[0];
+    const headerless = options.noHeader || first.every((s) => missing(s) || sampleNumber(s) !== null);
+    columns = headerless ? first.map((_, i) => "\u5217 " + (i + 1)) : rows2.shift();
+  }
+  if (!rows2.length || !columns.length) throw new Error("\u8868\u683C\u6CA1\u6709\u6570\u636E\u884C\u3002");
+  if (columns.length > 512 || columns.length * rows2.length > 2e6) throw new Error("\u8D85\u8FC7 512 \u5217\u6216 200 \u4E07\u4E2A\u5355\u5143\u683C\uFF0C\u8BF7\u5148\u9009\u62E9\u6240\u9700\u901A\u9053\u6216\u533A\u95F4\u3002");
+  const invalid3 = rows2.findIndex((row) => row.length !== columns.length);
+  if (invalid3 !== -1) throw new Error("\u7B2C " + (invalid3 + 1) + " \u6761\u8BB0\u5F55\u5217\u6570\u4E0E\u8868\u5934\u4E0D\u4E00\u81F4\uFF0C\u8BF7\u68C0\u67E5\u5F15\u53F7\u548C\u5206\u9694\u7B26\u3002");
+  const numeric6 = [];
+  for (let col = 0; col < columns.length; col++) {
+    let count = 0;
+    for (const row of rows2) {
+      if (missing(row[col])) continue;
+      if (sampleNumber(row[col]) === null) {
+        count = 0;
+        break;
+      }
+      count++;
+    }
+    if (count) numeric6.push(col);
+  }
+  if (!numeric6.length) throw new Error("\u672A\u627E\u5230\u6570\u503C\u901A\u9053\u3002\u8BF7\u68C0\u67E5\u8868\u5934\u3001\u7F3A\u5931\u6807\u8BB0\u6216\u5C0F\u6570\u70B9\u683C\u5F0F\u3002");
+  let x = numeric6.length > 1 && numeric6[0] === 0 ? 0 : -1;
+  if (options.x !== void 0) {
+    x = options.x === "index" ? -1 : Number(options.x) - 1;
+    if (options.x !== "index" && (!/^\d+$/.test(options.x) || !numeric6.includes(x))) {
+      throw new Error("--x \u8BF7\u6307\u5B9A\u4ECE 1 \u5F00\u59CB\u7684\u6570\u503C\u5217\u5E8F\u53F7\uFF0C\u6216 index \u8868\u793A\u91C7\u96C6\u987A\u5E8F\u3002");
+    }
+    if (x !== -1 && numeric6.length === 1) throw new Error("\u53EA\u6709\u4E00\u4E2A\u6570\u503C\u901A\u9053\uFF0C\u8BF7\u7528 --x index\u3002");
+  }
+  const preview = { kind: "table", sourceFile, note, columns, rows: rows2, numeric: numeric6, x };
+  const summary = {
+    kind: preview.kind,
+    sourceFile,
+    records: rows2.length,
+    columns,
+    numericColumns: numeric6.map((i) => i + 1),
+    xColumn: x < 0 ? "index" : x + 1,
+    tableOnlyColumns: columns.map((_, i) => i + 1).filter((k) => !numeric6.includes(k - 1))
+  };
+  return { preview, summary };
+}
+
 // src/agentSkills/spectraflow/grid.ts
 function cleanLabel2(value, fallback) {
   const text2 = (value ?? "").replace(/^["']|["']$/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
@@ -12003,9 +12115,9 @@ function validateProcs(procsText, acqusText) {
   const p = parseBrukerParameters(procsText);
   const a = acqusText && isBrukerParameterText(acqusText) ? parseBrukerParameters(acqusText) : {};
   const required2 = ["SI", "OFFSET", "SW_p", "SF", "DTYPP", "BYTORDP", "NC_proc"];
-  const missing = required2.filter((key) => numberParam(p, key) === null);
-  if (missing.length) {
-    return { ok: false, error: `Bruker procs \u7F3A\u5C11\u53C2\u6570 ${missing.join("\u3001")}\u3002`, evidence };
+  const missing2 = required2.filter((key) => numberParam(p, key) === null);
+  if (missing2.length) {
+    return { ok: false, error: `Bruker procs \u7F3A\u5C11\u53C2\u6570 ${missing2.join("\u3001")}\u3002`, evidence };
   }
   const parmode = numberParam(a, "PARMODE");
   const pparmod = numberParam(p, "PPARMOD");
@@ -17730,10 +17842,12 @@ async function refitTrplGroups(groups, model, fileFilter) {
 
 // src/agentSkills/spectraflow/cli.ts
 var PREVIEW_LIST = SINGLE_HTML_TECHNIQUES.join(" | ");
-var INSPECT_NEXT_STEP_AMBIGUOUS = "\u8BC1\u636E\u6709\u5B9E\u8D28\u6B67\u4E49\uFF08requiresConfirmation=true\uFF09\uFF1A\u4EC5\u9700\u4E2D\u6027\u539F\u503C\u67E5\u770B\u3001\u6309\u8868\u5934\u6210\u56FE\u6216\u901A\u7528\u4E00\u7EF4/\u591A\u5217\u9884\u89C8\u65F6\u53EF\u76F4\u63A5\u505A\uFF08--technique generic \u6216\u672C\u5730\u81EA\u7F16\uFF09\uFF0C\u4E0D\u5FC5\u7B49\u5F85\u6216\u8BE2\u95EE\uFF1B\u8981\u5957\u7528\u67D0\u4E13\u4E1A\u6A21\u5757\u6216\u505A\u5B9E\u9A8C\u4E13\u5C5E\u5224\u8BFB\u65F6\uFF0C\u518D\u5217\u51FA\u5019\u9009\u4E0E\u4F9D\u636E\u5E76\u4F5C\u6700\u5C11\u786E\u8BA4\uFF0C\u7F3A\u5355\u4F4D/\u6807\u5B9A\u6216\u4E0E\u7528\u6237\u6240\u8FF0\u51B2\u7A81\u4ECD\u987B\u5148\u95EE\u3002\u82E5\u7528\u6237\u5DF2\u660E\u786E\u8BF4\u660E\u7C7B\u578B\u4E14\u65E0\u51B2\u7A81\uFF0C\u6309\u8BE5\u7C7B\u578B\u5904\u7406\u3002";
-var INSPECT_NEXT_STEP_DIRECT = "\u5DF2\u6309\u5185\u5BB9\u8BC1\u636E\u8BC6\u522B\uFF08requiresConfirmation=false\uFF09\uFF1A\u76F4\u63A5\u6309\u8BE5\u6A21\u5757\u5904\u7406\u5E76\u4EA4\u4ED8\uFF08--technique <name>\uFF09\uFF0C\u65E0\u9700\u5148\u505C\u4E0B\u6765\u786E\u8BA4\uFF1B\u82E5\u7528\u6237\u6240\u8FF0\u7C7B\u578B\u4E0E\u6587\u4EF6\u5185\u5BB9\u660E\u786E\u51B2\u7A81\uFF0C\u5148\u6307\u51FA\u51B2\u7A81\u518D\u95EE\u3002";
+var INSPECT_NEXT_STEP_AMBIGUOUS = "\u8BC1\u636E\u6709\u5B9E\u8D28\u6B67\u4E49\uFF08requiresConfirmation=true\uFF09\uFF1A\u4EC5\u9700\u4E2D\u6027\u539F\u503C\u67E5\u770B\u3001\u6309\u8868\u5934\u6210\u56FE\u6216\u901A\u7528\u4E00\u7EF4/\u591A\u5217\u9884\u89C8\u65F6\u53EF\u76F4\u63A5\u505A\uFF08--table\u3001--technique generic \u6216\u672C\u5730\u81EA\u7F16\uFF09\uFF0C\u4E0D\u5FC5\u7B49\u5F85\u6216\u8BE2\u95EE\uFF1B\u8981\u5957\u7528\u67D0\u4E13\u4E1A\u6A21\u5757\u6216\u505A\u5B9E\u9A8C\u4E13\u5C5E\u5224\u8BFB\u65F6\uFF0C\u518D\u5217\u51FA\u5019\u9009\u4E0E\u4F9D\u636E\u5E76\u4F5C\u6700\u5C11\u786E\u8BA4\uFF0C\u7F3A\u5355\u4F4D/\u6807\u5B9A\u6216\u4E0E\u7528\u6237\u6240\u8FF0\u51B2\u7A81\u4ECD\u987B\u5148\u95EE\u3002\u82E5\u7528\u6237\u5DF2\u660E\u786E\u8BF4\u660E\u7C7B\u578B\u4E14\u65E0\u51B2\u7A81\uFF0C\u6309\u8BE5\u7C7B\u578B\u5904\u7406\u3002";
+var INSPECT_NEXT_STEP_DIRECT = "\u5DF2\u6309\u5185\u5BB9\u8BC1\u636E\u8BC6\u522B\uFF08requiresConfirmation=false\uFF09\uFF1A\u53EF\u76F4\u63A5\u5206\u6790\uFF0C\u6309\u9700\u4F7F\u7528\u4E13\u4E1A\u9884\u89C8\uFF08--technique <name>\uFF09\u3001--table \u6216\u81EA\u5B9A\u4E49\u89C6\u56FE\uFF0C\u65E0\u9700\u5148\u505C\u4E0B\u6765\u786E\u8BA4\uFF1B\u82E5\u7528\u6237\u6240\u8FF0\u7C7B\u578B\u4E0E\u6587\u4EF6\u5185\u5BB9\u660E\u786E\u51B2\u7A81\uFF0C\u5148\u6307\u51FA\u51B2\u7A81\u518D\u95EE\u3002";
 var help = `SpectraFlow \u79BB\u7EBF\u9884\u89C8\u4E0E\u6570\u636E\u5206\u6790\uFF08${PREVIEW_LIST}\uFF09
-Usage: node scripts/spectraflow.mjs <file>... --technique <name> [options]
+Usage: node scripts/spectraflow.mjs --table <file.csv|file.tsv|file.json> [--x 1|index] [--no-header]
+       node scripts/spectraflow.mjs --grid <matrix.csv|matrix.json>
+       node scripts/spectraflow.mjs <file>... --technique <name> [options]
        node scripts/spectraflow.mjs --inspect <file|directory>... [--json]
        node scripts/spectraflow.mjs --read-data <preview.html>  (offline initial data as JSON, pipe to local analysis)
        node scripts/spectraflow.mjs <table.csv> --technique generic --series-y "Temperature (\xB0C)"
@@ -17757,8 +17871,11 @@ Technique identification (no output files are written):
                            technique is clear or user-stated; a clear conflict with file evidence is
                            reported as an error. Outputs an offline single-HTML preview with analysis;
                            no local workbench is bundled.
-  --technique generic      \u901A\u7528\u4E00\u7EF4\u8C31\u9884\u89C8\uFF1A\u4EC5\u5728\u6570\u636E\u786E\u8BA4\u4E0D\u5C5E\u4E8E\u4EE5\u4E0A 11 \u4E2A\u6A21\u5757\u3001\u4F46\u53EF\u6309\u4E24\u5217\u6570\u503C\u4E00\u7EF4\u8C31
-                           \u8BFB\u53D6\u65F6\u4F7F\u7528\u3002\u76F4\u63A5\u753B\u539F\u59CB\u6570\u503C\u5E76\u6807\u51FA\u5C40\u90E8\u6781\u5927\u4E0E\u6781\u5C0F\uFF08\u5CF0\u4E0E\u8C37\uFF09\uFF0C\u4E0D\u5957\u7528\u4EFB\u4F55\u6A21\u5757\u7684\u9ED8\u8BA4\u5904\u7406\u4E0E\u7ED3\u8BBA\u3002
+  --technique generic      \u4E00\u7EF4\u539F\u503C\u66F2\u7EBF\u4E0E\u5C40\u90E8\u6781\u503C\uFF0C\u6216\u7528 --series-y \u6807\u660E\u591A\u5217\u5171\u4EAB\u7684\u7EB5\u8F74\u3002
+  --table <file>           \u901A\u7528\u591A\u901A\u9053\u8868\u683C\u3001\u539F\u503C\u4E0E\u5904\u7406\u7ED3\u679C\u3002UTF-8 CSV/TSV/\u5206\u53F7\u8868\uFF0C\u6216 JSON
+                           {columns: string[], rows: (number|string|null)[][], note?: string}\u3002
+                           --x \u6307\u5B9A\u6570\u503C\u5217\u5E8F\u53F7\uFF08\u4ECE 1 \u8D77\uFF09\u6216 index \u7528\u884C\u53F7\uFF1B\u65E0\u8868\u5934\u53EF\u52A0 --no-header\u3002
+                           \u6A2A\u8F74\u3001\u901A\u9053\u53EF\u5207\u6362\uFF1B\u4FDD\u7559\u987A\u5E8F\u548C\u7F3A\u6D4B\uFF1B\u5BFC\u51FA\u6240\u9009\u901A\u9053\u7684\u5168\u90E8\u884C\u6216\u56FE\u5185\u8303\u56F4\u3002
   --grid <file>            \u77E9\u5F62\u6570\u503C\u7F51\u683C\u9884\u89C8\uFF08\u72EC\u7ACB\u4E8E\u5B9E\u9A8C\u7C7B\u578B\uFF09\uFF1A\u9996\u884C X\u3001\u9996\u5217 Y \u7684\u6570\u503C\u8868\uFF08\u89D2\u6807\u53EF\u7A7A\uFF09\uFF0C
                            \u6216\u542B x/y/values \u7684\u89C4\u8303 JSON\u3002\u5750\u6807\u53EF\u975E\u7B49\u8DDD\u3001\u5347\u5E8F\u6216\u964D\u5E8F\uFF1B\u6309\u771F\u5B9E\u5750\u6807\u4E2D\u70B9\u9010\u683C
                            \u7ED8\u5236\u70ED\u56FE\u5E76\u7ED9\u51FA X/Y \u5256\u9762\u3001\u8BFB\u6570\u4E0E\u9501\u5B9A\uFF0C\u5BFC\u51FA\u5B8C\u6574\u77E9\u9635\u4E0E\u5F53\u524D\u5256\u9762 CSV\u3002\u53EF\u7528
@@ -17799,10 +17916,10 @@ Options:
 Reads spectra from UTF-8 CSV, TSV, TXT and verified native formats: UV-Vis two-column/multi-signal/paired text and Cary DSW (--signal-unit required; 4 scans stay together); FTIR two-column cm\u207B\xB9/SPA; PL FDS/L6S/CSV/TSV/TXT; Raman CSV/WIP/WDF/L6S/L6M/WITec MAT and HORIBA LabSpec mapping TXT; XRD RASX and unambiguous 2\u03B8 CSV/TSV/TXT; NMR ppm CSV/TSV and Bruker 1r+procs (+ acqus/title/intrng) files or one experiment directory; TAS text matrix CSV/TSV/TXT and Surface Xplorer Version2 UFS binary; TRPL SDT/ASC; AFM SSP/Bruker Icon; TEM/SEM TIFF/8-bit PNG/JPEG/text matrices.
 Module capabilities come from one shared config: ${PREVIEW_LIST} support the offline single-HTML preview with analysis.
 File suffixes are clues only: --inspect reads recognizable content even with an unknown suffix; processing applies each module's own parsing rules. Format lists in the capability table are verified examples, not an admission boundary.
-Every processing run requires an explicit --technique. A clear conflict between the confirmed technique and file evidence is reported as an error; the Skill never silently re-judges or switches modules.
+Specialised modules require an explicit --technique. --table and --grid are independent of experiment type. A clear conflict between the confirmed technique and file evidence is reported as an error; the Skill never silently re-judges or switches modules.
 This Skill never calls or forwards main-site services (AI assistant, Raman/XRD identification, stats upload). Official site links are user-initiated only; no files are uploaded.
 Single-HTML preview is saved next to the source data file by default (multiple inputs: next to the first input): "<data>-<technique> preview.html" for one input, or "<technique> data preview.html" when multiple files are passed (e.g. "raman data preview.html"); a separate multi-file batch of the same technique in the same folder receives "<technique> data 2 preview.html" so both survive. Unsupported containers (PDF/Office/images/other formats) can be extracted locally with host tools into temp CSV/TSV/PNG/TIFF and then processed; format lists are not admission gates. Raman mapping previews (L6M binary, LabSpec mapping TXT, WITec WIP) follow the main-site Raman platform workbench (no module header; single dataset has no \u6570\u636E sidebar; full default-processed intensity matrix; overview span map with editable color scale; flip + LabSpec display smoothing; Filter Viewer with the five LabSpec metrics; \u5BFB\u627E\u7EC4\u5206 with average/demix/\u56FE\u50CF\u6DF7\u8272 float; main-site \u5BFC\u51FA\u9884\u89C8 dialog); several mapping files passed together (L6M / LabSpec mapping TXT) each produce their own "<data>-raman preview.html" next to their source (JSON kind raman-mapping-multi); an oversized multi-scan WIP project is split into separate "<base>-previews/<base>-scanN-raman preview.html" files. Other modules reuse their validated parsers, default processing, peak marks and verified exports.
-Writes a JSON result to stdout; no static image/inline figure is produced \u2014 the interactive preview HTML is the only deliverable. TAS signal detection uses the measured pre-zero baseline only when negative delays exist; otherwise it says the baseline is assumed zero. Only supply units or a laser wavelength confirmed by the user or reliable instrument metadata. FTIR boundary: explicit wrong-axis headers (ppm/wavelength/delay/diffraction) are blocked; mixed contradictory headers need explicit user confirmation (rejected here until confirmed); generic unlabelled headers proceed with a unit-confirmation warning.`;
+Writes a JSON result to stdout; no static image/inline figure is produced \u2014 this command produces interactive HTML. TAS signal detection uses the measured pre-zero baseline only when negative delays exist; otherwise it says the baseline is assumed zero. Only supply units or a laser wavelength confirmed by the user or reliable instrument metadata. FTIR boundary: explicit wrong-axis headers (ppm/wavelength/delay/diffraction) are blocked; mixed contradictory headers need explicit user confirmation (rejected here until confirmed); generic unlabelled headers proceed with a unit-confirmation warning.`;
 var TEXT_EXTENSIONS = /* @__PURE__ */ new Set([".csv", ".tsv", ".txt"]);
 function getUnit(value, allowed, flag) {
   if (value === void 0) return void 0;
@@ -18231,6 +18348,9 @@ async function run() {
       "series-y": { type: "string" },
       overwrite: { type: "boolean" },
       json: { type: "boolean" },
+      table: { type: "boolean" },
+      x: { type: "string" },
+      "no-header": { type: "boolean" },
       grid: { type: "boolean" },
       "grid-x": { type: "string" },
       "grid-y": { type: "string" },
@@ -18243,6 +18363,22 @@ async function run() {
     console.log(help);
     return;
   }
+  if (values.table) {
+    const allowed = ["table", "x", "no-header", "out", "overwrite", "json"];
+    if (positionals.length !== 1 || Object.keys(values).some((k) => !allowed.includes(k))) {
+      throw new Error("--table \u53EA\u63A5\u53D7\u4E00\u4E2A\u8868\u683C\u6587\u4EF6\uFF0C\u53EF\u7528 --x\u3001--no-header\u3001--out\u3001--overwrite\uFF0C\u4E0D\u4E0E\u5176\u4ED6\u6A21\u5F0F\u6DF7\u7528\u3002");
+    }
+    const input2 = await readAnyInput(positionals[0], { maxBytes: 32 * 1024 * 1024 });
+    const { preview, summary } = prepareTable(input2.name, decodeTextInput(input2), { x: values.x, noHeader: values["no-header"] });
+    const directory2 = values.out ? resolve(values.out) : await defaultPreviewDirectory(positionals);
+    const file = previewFileName(positionals, "table");
+    const template = await readFile(new URL("../assets/table.html", import.meta.url), "utf8");
+    const html2 = tagPreviewSources(contents_preview(template, preview), previewSourceKey(positionals));
+    await writeNewOutput(directory2, { [file]: html2 }, { overwrite: values.overwrite });
+    console.log(JSON.stringify({ ...summary, files: [resolve(directory2, file)] }, null, 2));
+    return;
+  }
+  if (values.x !== void 0 || values["no-header"]) throw new Error("--x \u548C --no-header \u4EC5\u9002\u7528\u4E8E --table\u3002");
   if (values["read-data"] !== void 0) {
     if (positionals.length || Object.keys(values).some((k) => !["read-data", "json"].includes(k))) {
       throw new Error("--read-data \u53EA\u63A5\u53D7\u4E00\u4E2A\u9884\u89C8\u6587\u4EF6\uFF0C\u4E0D\u80FD\u4E0E\u8BC6\u522B\u3001\u5904\u7406\u6216\u5199\u5165\u9009\u9879\u5408\u7528\u3002");
@@ -18363,7 +18499,7 @@ async function run() {
     throw new Error(`--technique: ${PREVIEW_LIST}`);
   }
   if (!requestedTechnique) {
-    throw new Error(`\u672A\u6307\u5B9A --technique\uFF1A\u5B9E\u9645\u5904\u7406\u5FC5\u987B\u663E\u5F0F\u6307\u5B9A ${PREVIEW_LIST}\u3002\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u6570\u636E\u7C7B\u578B\u6216\u8BC1\u636E\u5145\u5206\uFF0C\u76F4\u63A5\u6309\u8BE5\u7C7B\u578B\u52A0 --technique \u5904\u7406\uFF1B\u7C7B\u578B\u4E0D\u660E\u65F6\u5148\u7528 --inspect \u6838\u5BF9\uFF0C\u6709\u5B9E\u8D28\u6B67\u4E49\u518D\u5411\u7528\u6237\u4F5C\u6700\u5C11\u786E\u8BA4\u3002`);
+    throw new Error(`\u672A\u6307\u5B9A --technique\uFF1A\u901A\u7528\u8868\u683C\u53EF\u7528 --table\uFF0C\u77E9\u9635\u53EF\u7528 --grid\u3002\u4E13\u4E1A\u9884\u89C8\u8BF7\u6307\u5B9A ${PREVIEW_LIST}\u3002\u82E5\u7528\u6237\u5DF2\u8BF4\u660E\u6570\u636E\u7C7B\u578B\u6216\u8BC1\u636E\u5145\u5206\uFF0C\u76F4\u63A5\u6309\u8BE5\u7C7B\u578B\u52A0 --technique \u5904\u7406\uFF1B\u7C7B\u578B\u4E0D\u660E\u65F6\u5148\u7528 --inspect \u6838\u5BF9\uFF0C\u6709\u5B9E\u8D28\u6B67\u4E49\u518D\u5411\u7528\u6237\u4F5C\u6700\u5C11\u786E\u8BA4\u3002`);
   }
   const directory = values.out ? resolve(values.out) : await defaultPreviewDirectory(positionals);
   const overwrite = values.overwrite === true;
