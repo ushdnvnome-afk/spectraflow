@@ -30,7 +30,7 @@ git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.claude/skil
 # WorkBuddy 用户把目标路径换成 ~/.workbuddy/skills/spectraflow
 ```
 
-升级前先保留个人修改。用新版分发包覆盖原文件夹，或在克隆的技能目录里执行 `git pull --ff-only`。重新打开会话，确认加载的 `SKILL.md` 中版本为 `0.11.1`。已有 HTML 保留生成时的功能，要使用新版拖选功能，请从原始数据重新生成预览。
+升级前先保留个人修改。用新版分发包覆盖原文件夹，或在克隆的技能目录里执行 `git pull --ff-only`。重新打开会话，确认加载的 `SKILL.md` 中版本为 `0.11.3`。已有 HTML 保留生成时的功能，要使用新版拖选功能，请从原始数据重新生成预览。新版 AFM 也需重新从原数据生成。
 
 ## 直接处理、中性预览与确认
 
@@ -51,7 +51,7 @@ git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.claude/skil
 | XRD（`xrd`） | Rigaku RASX；表头明确的 2θ CSV、TSV、TXT | 峰标、对比、导出（物相鉴定功能未开启） |
 | PL（`pl`） | Hitachi FDS、L6S（nm 轴）、CSV、TSV、TXT | 峰标、对比、归一化、交互式拟合、导出 |
 | TRPL（`trpl`） | SDT、ASC、CSV、TSV、TXT 衰减曲线 | 时间常数拟合、多谱对比；可对已有预览续做单/双/三指数重拟合 |
-| AFM（`afm`） | Shimadzu SSP、Bruker Icon SPM、CSV、TSV、TXT 高度矩阵 | 高度图、粗糙度、线轮廓、导出 |
+| AFM（`afm`） | Shimadzu SSP、Bruker Icon SPM、CSV、TSV、TXT 高度矩阵 | 高度图、粗糙度、交互划线剖面与 CSV、可旋转 3D 形貌、导出 |
 | TEM / SEM（`tem` / `sem`） | TIFF、8 位 PNG、JPEG、数值矩阵 | 图像、FFT/晶格间距/粒子统计（需标定）、导出 |
 | 多通道实验记录（`--table`） | UTF-8 CSV、TSV 或含 `columns` 和 `rows` 的 JSON | 横轴切换、分单位绘图、锁定读数、按通道和范围导出 CSV |
 | 其他一维谱（`generic`） | 任意两列数值数据（如 CD、EPR、XPS、色谱、热分析） | 中性峰/谷标注预览，不套用模块默认处理与结论 |
@@ -83,7 +83,7 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 
 - **Surface Xplorer UFS**：直接支持 Version2、Wavelength/nm、Time（ps/ns/us/ms/s）与 dA/DA 信号；其他 UFS 版本、时间单位、信号类型或损坏结构会明确报错，可改为在仪器软件导出波长 × 时间文本矩阵（CSV/TSV/TXT）。
 - **TRPL 空间 mapping**（SDT 中 `0x1069` 类型）不可导入；仅支持单点衰减曲线。
-- **AFM** 一次只处理一个高度矩阵；双文件背景扣除不在离线预览里。
+- **AFM** 一次只处理一个高度矩阵；划线剖面与 3D 在离线预览内完成。WebGL 缺失时使用明确标注的 Canvas 显示回退；高度倍率只影响显示，双文件背景扣除不在离线预览里。
 - **XRD 物相鉴定**未开启，也不调用任何在线服务；模型可以基于实测峰位给出候选建议，但不等同于参考谱匹配。
 - **FTIR** 不含积分；**TAS** 不含全局拟合 / DAS；**PL** 不含扣背景。
 - **TEM / SEM** 的物理尺寸需要你提供可信标定（像素尺寸或原生元数据）；未标定时只做几何与图像观察，不自动给物理标尺。

@@ -5,7 +5,7 @@ compatibility: Bundled CLI requires Node.js 22+ and local file access. Offline H
 agent_created: true
 metadata:
   author: SpectraFlow
-  version: "0.11.1"
+  version: "0.11.3"
 ---
 # SpectraFlow
 

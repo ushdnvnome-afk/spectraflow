@@ -3,7 +3,7 @@
 处理或回复 AFM/TEM/SEM 图像或矩阵预览前读取。
 
 ## 模块与交付
-- **AFM**：支持 Shimadzu SSP / Bruker Icon SPM / CSV/TXT 高度矩阵；离线预览每次接收一个高度矩阵，提供默认平面展平、粗糙度、线剖面和导出（双文件背景扣除不在离线预览，需用主站工作台；`--role`/多文件会被明确拒绝）。未验证的 SVD/SPM 布局拒绝。高度矩阵数值与统计本身不是独立标定。按 `--image-roi x,y,width,height` 可重算区域粗糙度。
+- **AFM**：支持 Shimadzu SSP / Bruker Icon SPM / CSV/TXT 高度矩阵；离线预览每次接收一个高度矩阵，提供默认平面展平、粗糙度、在二维高度图上划线查看实际像素剖面（含 Ra/Rq 和 CSV 导出）、可拖动旋转的 3D 形貌和矩阵导出（双文件背景扣除不在离线预览，需用主站工作台；`--role`/多文件会被明确拒绝）。未验证的 SVD/SPM 布局拒绝。三维视图复用主站 Three.js 透视相机、轨道旋转、材质和可调灯光，采用完整有效网格，上限为 1,048,576 个源像素，超限提示并保留二维与测线。缺少 WebGL 时使用明确标注的 Canvas 显示采样；仅影响显示，不改变矩阵、粗糙度或剖面。高度放大仅用于显示，不得当作实际高度。高度矩阵数值与统计本身不是独立标定。按 `--image-roi x,y,width,height` 可重算区域粗糙度。
 - **TEM/SEM**：共用电子显微读取器，接受有限 TIFF / 8-bit PNG / 8-bit baseline/progressive JPEG（灰度或 YCbCr/RGB）/ UTF-8 数值矩阵；JPEG 是有损显示图，解码值不是探测器计数且无物理像素尺寸；其他栅格格式（BMP/GIF/WebP/HEIF）本地转临时 8-bit PNG/TIFF。物理测量需要可信手动或经核验的原生元数据标定；未标定图像仍可预览并定性描述。已禁用的生产工具不重新启用或模拟；SEM footer OCR 只读可见字段，绝不自动标定。
 - 预览 HTML 由 CLI 生成（单文件输出到源文件旁）并包含图像、缩放/平移、已有测量叠加和当前结果导出；用宿主实际文件展示能力交付或给本地链接，官网入口由用户自行打开。不提供本地工作台。
 - SEM 可用 `--sem-particles`（配 `--sem-threshold`、`--sem-min-area`、`--sem-dark-particles`、`--sem-include-edges`、`--image-roi`）；TEM 默认分析整图，可明确要求补做 `--tem-profile x1,y1,x2,y2`（`--tem-profile-width px`）；坐标均指原图像素。标定参数仅在已确认时传：`--pixel-size-nm x[,y]`（批处理可重复按输入顺序给出，`native` 用该图已核验的原生元数据，绝不借用另一张图的标定），AFM 高度矩阵用 `--height-unit nm`；无法读取的输入在 `failures` 按图像报告且不丢弃可读文件。

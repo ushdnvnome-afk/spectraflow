@@ -15,7 +15,7 @@ Read this file when you need the full per-module format/feature matrix, when a f
 | XRD (`xrd`) | Yes: RASX and unambiguous 2θ CSV/TSV/TXT; single and comparable multi-spectrum; phase identification disabled |
 | PL (`pl`) | Yes: FDS/L6S (nm axis)/CSV/TSV/TXT; single and comparable multi-spectrum; background subtraction removed |
 | TRPL (`trpl`) | Yes: SDT/ASC/CSV/TSV/TXT (wrong-axis blocked; ambiguous axis rejected pending confirmation; spatial-mapping SDT datasets are not importable here); single and comparable multi-spectrum in one chart with selection-linked export; follow-up single/double exponential refit from the same preview data without a new chart |
-| AFM (`afm`) | Yes: Shimadzu SSP, Bruker Icon, or one CSV/TSV/TXT matrix per run; height map and roughness (no two-file background subtraction in the offline preview) |
+| AFM (`afm`) | Yes: Shimadzu SSP, Bruker Icon, or one CSV/TSV/TXT matrix per run; height map, roughness, interactive line profile with CSV export and rotatable 3D morphology (display-only Z scaling; no two-file background subtraction in the offline preview) |
 | TEM (`tem`) | Yes: TIFF/8-bit PNG/JPEG or numeric matrix; calibrated full-image FFT, lattice spacing and averaged profiles |
 | SEM (`sem`) | Yes: TIFF/8-bit PNG/JPEG or numeric matrix; image and optional particle segmentation |
 <!-- MODULE_CAPABILITIES_FULL_END -->

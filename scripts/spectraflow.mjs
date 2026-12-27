@@ -11504,10 +11504,10 @@ var MODULE_CAPABILITIES = Object.freeze({
   afm: Object.freeze({
     label: "AFM\uFF08\u539F\u5B50\u529B\u663E\u5FAE\u955C\uFF09",
     tableName: "AFM (`afm`)",
-    shortNote: "Shimadzu SSP / Bruker Icon / one CSV/TSV/TXT matrix; height map, roughness, line profile",
+    shortNote: "Shimadzu SSP / Bruker Icon / one CSV/TSV/TXT matrix; height map, roughness, interactive line profile and 3D morphology",
     workbench: true,
     singleHtml: true,
-    singleHtmlNote: "Shimadzu SSP, Bruker Icon, or one CSV/TSV/TXT matrix per run; height map and roughness (no two-file background subtraction in the offline preview)",
+    singleHtmlNote: "Shimadzu SSP, Bruker Icon, or one CSV/TSV/TXT matrix per run; height map, roughness, interactive line profile with CSV export and rotatable 3D morphology (display-only Z scaling; no two-file background subtraction in the offline preview)",
     workbenchNote: "Shimadzu SSP / Bruker Icon SPM / CSV/TSV/TXT matrices (single sample or explicit sample/background roles; SVD/unverified layouts rejected)",
     workbenchMaxFiles: 2
   }),
