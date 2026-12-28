@@ -2,7 +2,7 @@
 
 在 WorkBuddy、Claude Code、Codex 等支持 Agent Skills 的宿主里，用SpectraFlow 的本地工具处理多通道实验记录、光谱、显微与数值网格数据：UV-Vis、Raman（点谱与面扫）、TAS、FTIR、NMR、XRD、PL、TRPL、AFM、TEM、SEM，任意两列数值一维谱，以及二维矩形数值网格。
 
-指定要处理的文件并告诉 Agent「用 SpectraFlow 处理一下这个数据」，它会按文件内容证据选择处理方式（或按你指定的类型），**默认生成一个交互式离线 HTML 预览**（支持读数，具体控件因数据类型而异），并给出以实测峰位、谱型和拟合结果为依据的初步分析。证据充分时直接处理；类型不明但坐标可靠时先做中性原值预览；你只要论文图、数值、转换或基于已有结果的追问时按需完成，不强行生成 HTML。
+指定要处理的文件并告诉 Agent「用 SpectraFlow 处理一下这个数据」，它会按文件内容证据选择处理方式（或按你指定的类型），**首次探索只要取得可靠数据，就实际交付一个可交互的离线 HTML 预览**（支持读数，具体控件因数据类型而异），并给出以实测峰位、谱型和拟合结果为依据的初步分析。证据充分时直接处理；类型不明但坐标可靠时先做中性原值预览；你只要论文图、数值、转换或基于已有结果的追问时按需完成，不强行生成 HTML。
 
 ## 安装与升级
 
@@ -38,22 +38,22 @@ git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.agents/skil
 
 ### 各宿主如何使用
 
-- Codex：新开会话，CLI 输入 `$spectraflow` 或通过 `/skills` 显式选中技能（桌面端使用技能选择器），再提供数据。尽管可以隐式选用，显式选择更可靠。
+- Codex：新开会话，CLI 输入 `$spectraflow` 或通过 `/skills` 显式选中技能（桌面端使用技能选择器），再提供数据。例如 `$spectraflow 帮我看看这份数据`，无需再要求预览。新版 Codex 默认可能仅向模型提供技能名称，隐式自然请求可能选中其他 EDA 技能；显式选择最可靠。不必为此修改全局配置。
 - Claude Code：输入 `/spectraflow` 或告诉 Agent 使用该技能。
 - WorkBuddy / CodeBuddy：从技能列表选中 SpectraFlow，或自然描述需求。WorkBuddy 支持打开生成的 HTML 预览。
 - 其他宿主：若支持 Agent Skills、终端及文件读写，使用相同目录和 CLI；没有内嵌浏览器时，用普通浏览器打开生成的实际 HTML。宿主是否能自动弹出侧栏、允许脚本运行或展示 WebGL，取决于自身权限及实现。在云端执行时，文件与输出必须处于该运行环境可访问的位置。
 
-### 兼容性与验证范围（v0.11.7）
+### 兼容性与验证范围（v0.11.9）
 
 | 宿主 | 本版本的证据 |
 |---|---|
-| WorkBuddy | 实际安装及自然请求的 Raman 多谱预览、切换、读数通过；TAS / AFM 功能另有真实预览验证。 |
-| Codex CLI 0.179.0（macOS） | 实际技能发现成功；通用包文件哈希与已验证运行时一致。尚未完成本版本 Codex 模型端到端自然请求及侧栏验证。 |
+| WorkBuddy | v0.11.7 实际安装及自然请求的 Raman 多谱预览、切换、读数通过；TAS / AFM 功能另有真实预览验证。v0.11.9 仅修改说明，运行时相同，尚未进行新版市场安装验收。 |
+| Codex CLI 0.179.0（macOS） | 技能发现 3/3；低档 Luna 显式选择后，一次通常的“帮我看看”请求生成真实 Raman、多周期循环伏安与嵌套 EPR JSON 的独立交互 HTML，三组合计源数值逐点核对一致。CV 电位–电流对比、EPR 派生表与原文件来源保留。未验 Codex 桌面侧栏和各模型的隐式选择。 |
 | CodeBuddy、DeepSeek Harness | 本地安装文件与通用包一致；不等同于每个模型、每种数据的本版端到端测试。 |
 | Claude Code、OpenClaw、其他支持 Agent Skills 的宿主 | 按公开目录格式和本地 CLI 设计兼容，尚未逐宿主验收。当前清单还含宿主扩展字段 `agent_created`，严格限制扩展元数据的实现可能需另行适配。 |
 | Windows / Linux | 运行环境需 Node.js 22+；尚未完成本版本跨系统端到端验收。 |
 
-升级前先保留个人修改。用新版分发包覆盖原文件夹，或在克隆的技能目录里执行 `git pull --ff-only`。重新打开会话，确认加载的 `SKILL.md` 中版本为 `0.11.7`。已有 HTML 保留生成时的功能；要使用新版多谱对比、TAS 清晰度和纯净表格页，请从原始数据重新生成预览。
+升级前先保留个人修改。用新版分发包覆盖原文件夹，或在克隆的技能目录里执行 `git pull --ff-only`。重新打开会话，确认加载的 `SKILL.md` 中版本为 `0.11.9`。已有 HTML 保留生成时的功能；要使用新版多谱对比、TAS 清晰度和纯净表格页，请从原始数据重新生成预览。
 
 ## 直接处理、中性预览与确认
 
@@ -104,6 +104,8 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 
 ## 当前不支持 / 注意事项
 
+- 安全专项仍待修复：不要用多文件 UV-Vis 和 LabSpec L6M 预览入口打开来自不可信来源的文件。
+
 - **Surface Xplorer UFS**：直接支持 Version2、Wavelength/nm、Time（ps/ns/us/ms/s）与 dA/DA 信号；其他 UFS 版本、时间单位、信号类型或损坏结构会明确报错，可改为在仪器软件导出波长 × 时间文本矩阵（CSV/TSV/TXT）。
 - **TRPL 空间 mapping**（SDT 中 `0x1069` 类型）不可导入；仅支持单点衰减曲线。
 - **AFM** 一次只处理一个高度矩阵；划线剖面与 3D 在离线预览内完成。WebGL 缺失时使用明确标注的 Canvas 显示回退；高度倍率只影响显示，双文件背景扣除不在离线预览里。
@@ -153,11 +155,11 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 
 **SpectraFlow Skill** processes spectroscopy, microscopy and numeric-grid data locally inside compatible Agent Skills hosts with Node.js and file access (WorkBuddy, Claude Code, Codex, ...): UV-Vis, Raman (point spectra & mapping), TAS, FTIR, NMR, XRD, PL, TRPL, AFM, TEM, SEM, generic 1-D spectra and 2-D rectangular grids. It produces a fully offline interactive HTML preview next to your data file plus a short key-point analysis. With clear evidence it processes directly; when the type is unclear but the coordinates are reliable it shows a neutral raw-value preview; paper figures, numbers or exports are produced on demand.
 
-**Install**: use the general ZIP or clone this repository (if you have access) into `~/.agents/skills/spectraflow` for Codex (or project `.agents/skills/spectraflow`), `~/.claude/skills/spectraflow` for Claude Code, or the corresponding Agent Skills directory. WorkBuddy marketplace users should install the marketplace-specific package through its UI. Keep the complete folder. In Codex, explicitly select `$spectraflow` or use `/skills`; in Claude Code use `/spectraflow`. If the host lacks an embedded preview, open the generated HTML in a normal browser. Codex CLI 0.179.0 skill discovery was verified on macOS; full model/host and cross-OS qualification is not yet complete.
+**Install**: use the general ZIP or clone this repository (if you have access) into `~/.agents/skills/spectraflow` for Codex (or project `.agents/skills/spectraflow`), `~/.claude/skills/spectraflow` for Claude Code, or the corresponding Agent Skills directory. WorkBuddy marketplace users should install the marketplace-specific package through its UI. Keep the complete folder. In Codex, explicitly select `$spectraflow` or use `/skills`; in Claude Code use `/spectraflow`. If the host lacks an embedded preview, open the generated HTML in a normal browser. Codex CLI 0.179.0 on macOS discovered the skill and, with explicit selection, generated three interactive offline previews for Raman, cyclic voltammetry and nested EPR JSON, with exact source values verified. The v0.11.9 changes are instructions only; implicit selection and other host/OS workflows still require qualification.
 
 **Requirements**: Node.js 22+, a host that can run local scripts, and JavaScript in the browser that opens the preview.
 
-**Multi-channel tables** support UTF-8 CSV, TSV and JSON with `columns` and `rows`. Run `node scripts/spectraflow.mjs --table "run.csv" --x 2` to use the second column as the horizontal axis. Drag to select a range. Both ends snap to sampled values. Check the bounds and row count before exporting the selected numeric channels. Regenerate older previews after upgrading to v0.11.7.
+**Multi-channel tables** support UTF-8 CSV, TSV and JSON with `columns` and `rows`. Run `node scripts/spectraflow.mjs --table "run.csv" --x 2` to use the second column as the horizontal axis. Drag to select a range. Both ends snap to sampled values. Check the bounds and row count before exporting the selected numeric channels. Regenerate older previews after upgrading to v0.11.9.
 
 For Raman spectra, use a desktop mouse or the exported CSV to check values. The cursor may stay at its previous reading on touchscreens.
 
