@@ -8,7 +8,7 @@
 
 **环境要求**
 
-- 支持 Agent Skills 的宿主（WorkBuddy / Claude Code / Codex 等）
+- 支持 [Agent Skills](https://agentskills.io/specification) 目录格式的宿主，并允许执行本地 Node.js 脚本（WorkBuddy / Codex / Claude Code 等）
 - Node.js 22 或更新版本（终端运行 `node -v` 确认）
 - 允许宿主执行本地脚本，且浏览器能打开离线 HTML 预览
 
@@ -16,19 +16,42 @@
 
 1. 取得最新 `spectraflow-skill-x.y.z.zip` 并解压，得到 `spectraflow/` 文件夹；
 2. 把整个文件夹放到宿主的用户级技能目录：
-   - WorkBuddy：`~/.workbuddy/skills/spectraflow/`
+   - WorkBuddy：优先在官方客户端导入专用 ZIP 或从商店安装；其本机技能目录通常为 `~/.workbuddy/skills/spectraflow/`。
    - CodeBuddy 项目安装使用 `.codebuddy/skills/spectraflow/`
    - DeepSeek Harness 用户安装使用 `~/.dsh/skills/spectraflow/`
-   - Claude Code：`~/.claude/skills/spectraflow/`
-   - 其他宿主：放到该宿主的 skills 目录，文件夹名保持 `spectraflow`
+   - Codex（个人级）：`~/.agents/skills/spectraflow/`；项目级：`<项目>/.agents/skills/spectraflow/`。见 [Codex 官方文档](https://learn.chatgpt.com/docs/build-skills)。
+   - Claude Code：`~/.claude/skills/spectraflow/` 或 `<项目>/.claude/skills/spectraflow/`。见 [Claude Code 官方文档](https://code.claude.com/docs/en/skills)。
+   - OpenClaw：按 [官方技能安装指南](https://docs.openclaw.ai/tools/skills) 安装整个技能目录；执行环境须具备本地文件与 Node.js 访问权限。
+   - 其他宿主：放到该宿主的 skills 目录，文件夹名保持 `spectraflow`；仅能读取文字、不能执行脚本的助手无法完整使用本技能。
 3. 重新打开会话，指定文件并说「处理一下这个数据」或「用 SpectraFlow 按拉曼处理」。
 
 **方式二：有权限时克隆本仓库**
 
 ```sh
-git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.claude/skills/spectraflow
-# WorkBuddy 用户把目标路径换成 ~/.workbuddy/skills/spectraflow
+# Codex（个人级，目录名须为 spectraflow）
+git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.agents/skills/spectraflow
+# Claude Code：目标路径改为 ~/.claude/skills/spectraflow
+# CodeBuddy 项目：目标路径改为 .codebuddy/skills/spectraflow
 ```
+
+在 Windows 上使用相同的用户目录结构（例如 PowerShell 的 `$HOME\.agents\skills\spectraflow`），不要漏掉 `scripts/`、`assets/` 和 `references/`。一般不需要自行构建或执行 npm install。WorkBuddy 商店版走官方商店或导入专用 ZIP；GitHub 仓库是通用运行时，不是 3 MiB 商店压缩版。
+
+### 各宿主如何使用
+
+- Codex：新开会话，CLI 输入 `$spectraflow` 或通过 `/skills` 显式选中技能（桌面端使用技能选择器），再提供数据。尽管可以隐式选用，显式选择更可靠。
+- Claude Code：输入 `/spectraflow` 或告诉 Agent 使用该技能。
+- WorkBuddy / CodeBuddy：从技能列表选中 SpectraFlow，或自然描述需求。WorkBuddy 支持打开生成的 HTML 预览。
+- 其他宿主：若支持 Agent Skills、终端及文件读写，使用相同目录和 CLI；没有内嵌浏览器时，用普通浏览器打开生成的实际 HTML。宿主是否能自动弹出侧栏、允许脚本运行或展示 WebGL，取决于自身权限及实现。在云端执行时，文件与输出必须处于该运行环境可访问的位置。
+
+### 兼容性与验证范围（v0.11.7）
+
+| 宿主 | 本版本的证据 |
+|---|---|
+| WorkBuddy | 实际安装及自然请求的 Raman 多谱预览、切换、读数通过；TAS / AFM 功能另有真实预览验证。 |
+| Codex CLI 0.179.0（macOS） | 实际技能发现成功；通用包文件哈希与已验证运行时一致。尚未完成本版本 Codex 模型端到端自然请求及侧栏验证。 |
+| CodeBuddy、DeepSeek Harness | 本地安装文件与通用包一致；不等同于每个模型、每种数据的本版端到端测试。 |
+| Claude Code、OpenClaw、其他支持 Agent Skills 的宿主 | 按公开目录格式和本地 CLI 设计兼容，尚未逐宿主验收。当前清单还含宿主扩展字段 `agent_created`，严格限制扩展元数据的实现可能需另行适配。 |
+| Windows / Linux | 运行环境需 Node.js 22+；尚未完成本版本跨系统端到端验收。 |
 
 升级前先保留个人修改。用新版分发包覆盖原文件夹，或在克隆的技能目录里执行 `git pull --ff-only`。重新打开会话，确认加载的 `SKILL.md` 中版本为 `0.11.7`。已有 HTML 保留生成时的功能；要使用新版多谱对比、TAS 清晰度和纯净表格页，请从原始数据重新生成预览。
 
@@ -128,13 +151,13 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 
 ## English (short)
 
-**SpectraFlow Skill** processes spectroscopy, microscopy and numeric-grid data locally inside any Agent Skills host (WorkBuddy, Claude Code, Codex, ...): UV-Vis, Raman (point spectra & mapping), TAS, FTIR, NMR, XRD, PL, TRPL, AFM, TEM, SEM, generic 1-D spectra and 2-D rectangular grids. It produces a fully offline interactive HTML preview next to your data file plus a short key-point analysis. With clear evidence it processes directly; when the type is unclear but the coordinates are reliable it shows a neutral raw-value preview; paper figures, numbers or exports are produced on demand.
+**SpectraFlow Skill** processes spectroscopy, microscopy and numeric-grid data locally inside compatible Agent Skills hosts with Node.js and file access (WorkBuddy, Claude Code, Codex, ...): UV-Vis, Raman (point spectra & mapping), TAS, FTIR, NMR, XRD, PL, TRPL, AFM, TEM, SEM, generic 1-D spectra and 2-D rectangular grids. It produces a fully offline interactive HTML preview next to your data file plus a short key-point analysis. With clear evidence it processes directly; when the type is unclear but the coordinates are reliable it shows a neutral raw-value preview; paper figures, numbers or exports are produced on demand.
 
-**Install**: use the local `spectraflow-skill-x.y.z.zip` package (or clone this repository if you have access), unzip, and place the `spectraflow/` folder in `~/.workbuddy/skills/` or `~/.claude/skills/`.
+**Install**: use the general ZIP or clone this repository (if you have access) into `~/.agents/skills/spectraflow` for Codex (or project `.agents/skills/spectraflow`), `~/.claude/skills/spectraflow` for Claude Code, or the corresponding Agent Skills directory. WorkBuddy marketplace users should install the marketplace-specific package through its UI. Keep the complete folder. In Codex, explicitly select `$spectraflow` or use `/skills`; in Claude Code use `/spectraflow`. If the host lacks an embedded preview, open the generated HTML in a normal browser. Codex CLI 0.179.0 skill discovery was verified on macOS; full model/host and cross-OS qualification is not yet complete.
 
 **Requirements**: Node.js 22+, a host that can run local scripts, and JavaScript in the browser that opens the preview.
 
-**Multi-channel tables** support UTF-8 CSV, TSV and JSON with `columns` and `rows`. Run `node scripts/spectraflow.mjs --table "run.csv" --x 2` to use the second column as the horizontal axis. Drag to select a range. Both ends snap to sampled values. Check the bounds and row count before exporting the selected numeric channels. Regenerate older previews after upgrading to v0.11.1.
+**Multi-channel tables** support UTF-8 CSV, TSV and JSON with `columns` and `rows`. Run `node scripts/spectraflow.mjs --table "run.csv" --x 2` to use the second column as the horizontal axis. Drag to select a range. Both ends snap to sampled values. Check the bounds and row count before exporting the selected numeric channels. Regenerate older previews after upgrading to v0.11.7.
 
 For Raman spectra, use a desktop mouse or the exported CSV to check values. The cursor may stay at its previous reading on touchscreens.
 
