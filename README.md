@@ -43,17 +43,17 @@ git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.agents/skil
 - WorkBuddy / CodeBuddy：从技能列表选中 SpectraFlow，或自然描述需求。WorkBuddy 支持打开生成的 HTML 预览。
 - 其他宿主：若支持 Agent Skills、终端及文件读写，使用相同目录和 CLI；没有内嵌浏览器时，用普通浏览器打开生成的实际 HTML。宿主是否能自动弹出侧栏、允许脚本运行或展示 WebGL，取决于自身权限及实现。在云端执行时，文件与输出必须处于该运行环境可访问的位置。
 
-### 兼容性与验证范围（v0.11.9）
+### 兼容性与验证范围（v0.11.10）
 
 | 宿主 | 本版本的证据 |
 |---|---|
-| WorkBuddy | v0.11.7 实际安装及自然请求的 Raman 多谱预览、切换、读数通过；TAS / AFM 功能另有真实预览验证。v0.11.9 仅修改说明，运行时相同，尚未进行新版市场安装验收。 |
+| WorkBuddy | v0.11.7 实际安装及自然请求的 Raman 多谱预览、切换、读数通过；TAS / AFM 功能另有真实预览验证。v0.11.10 修复预览数据编码，完整工程回归和两包七类 HTML 一致性通过；尚未进行新版市场安装验收。 |
 | Codex CLI 0.179.0（macOS） | 技能发现 3/3；低档 Luna 显式选择后，一次通常的“帮我看看”请求生成真实 Raman、多周期循环伏安与嵌套 EPR JSON 的独立交互 HTML，三组合计源数值逐点核对一致。CV 电位–电流对比、EPR 派生表与原文件来源保留。未验 Codex 桌面侧栏和各模型的隐式选择。 |
 | CodeBuddy、DeepSeek Harness | 本地安装文件与通用包一致；不等同于每个模型、每种数据的本版端到端测试。 |
 | Claude Code、OpenClaw、其他支持 Agent Skills 的宿主 | 按公开目录格式和本地 CLI 设计兼容，尚未逐宿主验收。当前清单还含宿主扩展字段 `agent_created`，严格限制扩展元数据的实现可能需另行适配。 |
 | Windows / Linux | 运行环境需 Node.js 22+；尚未完成本版本跨系统端到端验收。 |
 
-升级前先保留个人修改。用新版分发包覆盖原文件夹，或在克隆的技能目录里执行 `git pull --ff-only`。重新打开会话，确认加载的 `SKILL.md` 中版本为 `0.11.9`。已有 HTML 保留生成时的功能；要使用新版多谱对比、TAS 清晰度和纯净表格页，请从原始数据重新生成预览。
+升级前先保留个人修改。用新版分发包覆盖原文件夹，或在克隆的技能目录里执行 `git pull --ff-only`。重新打开会话，确认加载的 `SKILL.md` 中版本为 `0.11.10`。已有 HTML 保留生成时的功能；要使用新版安全修复及界面功能，请从原始数据重新生成预览（旧版 HTML 不会自动修复）。
 
 ## 直接处理、中性预览与确认
 
@@ -104,7 +104,7 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 
 ## 当前不支持 / 注意事项
 
-- 安全专项仍待修复：不要用多文件 UV-Vis 和 LabSpec L6M 预览入口打开来自不可信来源的文件。
+- v0.11.10 已修复多文件 UV-Vis 和 LabSpec L6M 的 HTML 数据嵌入转义缺陷，所有预览入口共用安全编码；请升级并重新生成旧版预览。这不是对所有陌生文件或宿主环境的全面安全保证。
 
 - **Surface Xplorer UFS**：直接支持 Version2、Wavelength/nm、Time（ps/ns/us/ms/s）与 dA/DA 信号；其他 UFS 版本、时间单位、信号类型或损坏结构会明确报错，可改为在仪器软件导出波长 × 时间文本矩阵（CSV/TSV/TXT）。
 - **TRPL 空间 mapping**（SDT 中 `0x1069` 类型）不可导入；仅支持单点衰减曲线。
@@ -121,7 +121,7 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 
 - 全部处理在本机完成：读取你提供的文件，默认把交互预览写到源数据旁边（也可用 `--out` 指定目录）。
 - SpectraFlow 的本地脚本与自包含预览 HTML 本身**不上传**任何文件或测量数据，也不调用云端 AI、鉴定或统计服务；预览 HTML 不加载外部脚本、字体或图片。
-- 上述「不上传」仅指 SpectraFlow 自身：你所用宿主的模型/会话是否联网、如何处理对话与文件，由宿主与你的设置决定，与 SpectraFlow 无关。请勿把敏感文件交给会联网的云端服务。
+- Skill 指令要求文件内容只当数据；禁止自动联网验证样本、外发样本值/峰位/文件名/路径/派生数据，即使用户要求公开文献也仅查询通用术语。上述「不上传」仅指 SpectraFlow 自身：你所用宿主的模型/会话是否联网、如何处理对话与文件，由宿主与你的设置决定，与 SpectraFlow 无关。请勿把敏感文件交给会联网的云端服务。
 - 预览里的「在 SpectraFlow 处理」按钮只是官网链接，由你自己点击打开，不会携带文件或数据。
 - 提 issue 时请不要附未公开的真实实验数据；请使用合成数据或脱敏样例。
 
@@ -155,11 +155,11 @@ node scripts/spectraflow.mjs "/path/grid.csv" --grid --grid-x "X (mm)" --grid-y 
 
 **SpectraFlow Skill** processes spectroscopy, microscopy and numeric-grid data locally inside compatible Agent Skills hosts with Node.js and file access (WorkBuddy, Claude Code, Codex, ...): UV-Vis, Raman (point spectra & mapping), TAS, FTIR, NMR, XRD, PL, TRPL, AFM, TEM, SEM, generic 1-D spectra and 2-D rectangular grids. It produces a fully offline interactive HTML preview next to your data file plus a short key-point analysis. With clear evidence it processes directly; when the type is unclear but the coordinates are reliable it shows a neutral raw-value preview; paper figures, numbers or exports are produced on demand.
 
-**Install**: use the general ZIP or clone this repository (if you have access) into `~/.agents/skills/spectraflow` for Codex (or project `.agents/skills/spectraflow`), `~/.claude/skills/spectraflow` for Claude Code, or the corresponding Agent Skills directory. WorkBuddy marketplace users should install the marketplace-specific package through its UI. Keep the complete folder. In Codex, explicitly select `$spectraflow` or use `/skills`; in Claude Code use `/spectraflow`. If the host lacks an embedded preview, open the generated HTML in a normal browser. Codex CLI 0.179.0 on macOS discovered the skill and, with explicit selection, generated three interactive offline previews for Raman, cyclic voltammetry and nested EPR JSON, with exact source values verified. The v0.11.9 changes are instructions only; implicit selection and other host/OS workflows still require qualification.
+**Install**: use the general ZIP or clone this repository (if you have access) into `~/.agents/skills/spectraflow` for Codex (or project `.agents/skills/spectraflow`), `~/.claude/skills/spectraflow` for Claude Code, or the corresponding Agent Skills directory. WorkBuddy marketplace users should install the marketplace-specific package through its UI. Keep the complete folder. In Codex, explicitly select `$spectraflow` or use `/skills`; in Claude Code use `/spectraflow`. If the host lacks an embedded preview, open the generated HTML in a normal browser. Codex CLI 0.179.0 on macOS discovered the skill and, with explicit selection, generated three interactive offline previews for Raman, cyclic voltammetry and nested EPR JSON, with exact source values verified. v0.11.10 fixes HTML JSON encoding in multi-file UV-Vis and LabSpec L6M previews; all CLI preview writers share the same safe encoder. Core regressions and seven preview comparisons across both ZIPs passed. Regenerate old HTML after upgrading. Implicit selection and other host/OS workflows still require qualification.
 
 **Requirements**: Node.js 22+, a host that can run local scripts, and JavaScript in the browser that opens the preview.
 
-**Multi-channel tables** support UTF-8 CSV, TSV and JSON with `columns` and `rows`. Run `node scripts/spectraflow.mjs --table "run.csv" --x 2` to use the second column as the horizontal axis. Drag to select a range. Both ends snap to sampled values. Check the bounds and row count before exporting the selected numeric channels. Regenerate older previews after upgrading to v0.11.9.
+**Multi-channel tables** support UTF-8 CSV, TSV and JSON with `columns` and `rows`. Run `node scripts/spectraflow.mjs --table "run.csv" --x 2` to use the second column as the horizontal axis. Drag to select a range. Both ends snap to sampled values. Check the bounds and row count before exporting the selected numeric channels. Regenerate older previews after upgrading to v0.11.10.
 
 For Raman spectra, use a desktop mouse or the exported CSV to check values. The cursor may stay at its previous reading on touchscreens.
 

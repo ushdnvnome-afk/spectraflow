@@ -19157,7 +19157,7 @@ async function run() {
     const warnings2 = [...ftirWarnings, ...summary.warnings];
     const previewWithNotes = { ...preview, notes: [...ftirWarnings, ...preview.notes] };
     const contents2 = {
-      [deliveryFileName]: html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(previewWithNotes).replace(/</g, "\\u003c"))
+      [deliveryFileName]: contents_preview(html, previewWithNotes)
     };
     const result2 = { ...summary, warnings: warnings2 };
     if (summary.spectra.length === 1) {
@@ -19197,7 +19197,7 @@ async function run() {
     const { preview, summary } = preparePLPreviews(plInputs, { range: plRange });
     const warnings2 = summary.warnings;
     const contents2 = {
-      [deliveryFileName]: html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(preview).replace(/</g, "\\u003c"))
+      [deliveryFileName]: contents_preview(html, preview)
     };
     const result2 = { ...summary, warnings: warnings2 };
     if (summary.spectra.length === 1) {
@@ -19473,7 +19473,7 @@ async function run() {
       signalUnit: units.signalUnit,
       range: uvvisRange
     });
-    const contents2 = { [deliveryFileName]: html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(data).replace(/</g, "<")) };
+    const contents2 = { [deliveryFileName]: contents_preview(html, data) };
     const warnings2 = [...summary.warnings ?? []];
     const sample = data.state.samples[0];
     const activeSummary = summary.spectra.find((item) => item.id === sample.id);
@@ -19515,7 +19515,7 @@ async function run() {
       signalUnit: units.signalUnit,
       range: uvvisRange
     });
-    contents[deliveryFileName] = html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(data).replace(/</g, "\\u003c"));
+    contents[deliveryFileName] = contents_preview(html, data);
     result = { kind: data.kind, technique: "uvvis", workspaceUrl, warnings };
     if (data.kind === "uvvis") {
       const sample = data.state.samples.find((item) => item.id === data.state.activeId) ?? data.state.samples[0];
@@ -19562,7 +19562,7 @@ async function run() {
       tasText = decodeTextInput(loaded);
     }
     const { preview, summary, analysis } = prepareTasText(tasText, loaded.name);
-    contents[deliveryFileName] = html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(preview).replace(/</g, "\\u003c"));
+    contents[deliveryFileName] = contents_preview(html, preview);
     warnings.push(...summary.warnings);
     const focus = tasSignalFocus(analysis, preview.wavelengthAxis, preview.timeAxis);
     result = {
@@ -19653,13 +19653,13 @@ async function run() {
     } else if (ramanProbe.l6m || isLabSpecMappingBinary(loaded.bytes)) {
       if (spectrumIndex !== void 0 && spectrumIndex !== 0) throw new Error("\u9762\u626B\u6587\u4EF6\u4E0D\u652F\u6301 --spectrum-index\uFF1B\u8BF7\u5728\u9884\u89C8\u9875\u79FB\u52A8\u5149\u6807\u6216\u70B9\u51FB\u50CF\u7D20\u67E5\u770B\u5355\u70B9\u8C31\u3002");
       const mapping = await prepareRamanMappingBinaryFile(slicedInputFile(loaded), { range: ramanRange });
-      contents[deliveryFileName] = html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(mapping.preview).replace(/</g, "<"));
+      contents[deliveryFileName] = contents_preview(html, mapping.preview);
       warnings.push(...mapping.summary.warnings);
       result = { ...mapping.summary, warnings };
     } else if (isLabSpecMappingText(loaded.bytes)) {
       if (spectrumIndex !== void 0 && spectrumIndex !== 0) throw new Error("\u9762\u626B\u6587\u4EF6\u4E0D\u652F\u6301 --spectrum-index\uFF1B\u8BF7\u5728\u9884\u89C8\u9875\u79FB\u52A8\u5149\u6807\u6216\u70B9\u51FB\u50CF\u7D20\u67E5\u770B\u5355\u70B9\u8C31\u3002");
       const mapping = prepareRamanMappingFile({ name: loaded.name, size: loaded.bytes.byteLength, bytes: loaded.bytes }, { range: ramanRange });
-      contents[deliveryFileName] = html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(mapping.preview).replace(/</g, "\\u003c"));
+      contents[deliveryFileName] = contents_preview(html, mapping.preview);
       warnings.push(...mapping.summary.warnings);
       result = { ...mapping.summary, warnings };
     } else {
@@ -19672,7 +19672,7 @@ async function run() {
         result = ramanBatchResult(samples, table.summaries, warnings);
       } else {
         const { preview, summary } = await prepareRamanFile(loaded.file, { axisUnit, laserNm, spectrumIndex, range: ramanRange });
-        contents[deliveryFileName] = html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(preview).replace(/</g, "\\u003c"));
+        contents[deliveryFileName] = contents_preview(html, preview);
         warnings.push(...summary.warnings);
         if (preview.kind === "raw") {
           result = {
