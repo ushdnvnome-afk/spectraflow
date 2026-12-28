@@ -4907,6 +4907,175 @@ function movingMinimum(values, windowSize) {
   });
 }
 
+// src/utils/ramanTextTable.ts
+function splitRow(line) {
+  const trimmed = line.trim();
+  if (trimmed.includes(",")) return trimmed.split(",").map((cell) => cell.trim());
+  if (trimmed.includes("	")) return trimmed.split("	").map((cell) => cell.trim());
+  return trimmed.split(/\s+/).map((cell) => cell.trim()).filter(Boolean);
+}
+function toNumber(cell) {
+  if (cell === void 0) return null;
+  const normalized = cell.replace(/^["']|["']$/g, "").replace(/\u2212/g, "-").trim();
+  if (!normalized) return null;
+  const value = Number(normalized);
+  return Number.isFinite(value) ? value : null;
+}
+function normalizeHeader(cell) {
+  return cell.replace(/^\uFEFF/, "").replace(/^["']|["']$/g, "").trim().toLowerCase().replace(/\u207B/g, "-").replace(/\u00B9/g, "1").replace(/[^a-z0-9%.\u4e00-\u9fa5]+/g, "_").replace(/^_+|_+$/g, "");
+}
+function isAxisHeader(header) {
+  return /(^|_)(raman_shift|ramanshift|wavenumber|wave_number|shift|cm1|cm_1|cm-1|cm\^-1|wavelength|nm)$/.test(header) || /^x(_.*)?$/.test(header) || /^(波数|拉曼位移|位移|波长)$/.test(header) || /^(raman_shift|wavenumber|cm-1|wavelength|nm)$/.test(header);
+}
+function axisLabelForHeader(header) {
+  const normalized = header.toLowerCase().replace(/\u207B/g, "-").replace(/\u00B9/g, "1");
+  if (/raman|shift|拉曼|位移/.test(normalized)) return "Raman Shift (cm\u207B\xB9)";
+  if (/wavelength|nm|波长/.test(normalized)) return "Wavelength (nm)";
+  if (/wavenumber|波数|cm-?1|cm\^-?1|cm_?1/.test(normalized)) return "Wavenumber (cm\u207B\xB9)";
+  return header;
+}
+function readMetadataLine(lines) {
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed.startsWith("#")) continue;
+    const candidate = trimmed.slice(1).trim();
+    if (!candidate.startsWith("{")) continue;
+    try {
+      const parsed2 = JSON.parse(candidate);
+      if (parsed2 && typeof parsed2 === "object" && !Array.isArray(parsed2)) return parsed2;
+    } catch {
+    }
+  }
+  return null;
+}
+function parseRamanTextTable(content) {
+  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim());
+  const metadata = readMetadataLine(lines);
+  let headerIndex = -1;
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (!line || line.startsWith("#") || line.startsWith("//") || line.startsWith("!")) continue;
+    const cells = splitRow(line);
+    if (!cells.length) continue;
+    const hasText = cells.some((cell) => /[a-zA-Z%\u4e00-\u9fa5]/.test(cell));
+    if (hasText) {
+      headerIndex = index;
+      break;
+    }
+  }
+  if (headerIndex < 0) return null;
+  const headerCells = splitRow(lines[headerIndex]);
+  if (headerCells.length < 3) return null;
+  const headers = headerCells.map(normalizeHeader);
+  const unique = new Set(headers);
+  if (unique.size !== headers.length) return null;
+  let xIndex = headers.findIndex(isAxisHeader);
+  if (xIndex < 0) {
+    const first = headers[0];
+    if (first && /^(x|x_axis|wavenumber|raman|shift|cm)/.test(first)) xIndex = 0;
+    else return null;
+  }
+  if (xIndex !== 0 && headers[0] && isAxisHeader(headers[0])) xIndex = 0;
+  const signalIndexes = [];
+  for (let index = 0; index < headers.length; index += 1) {
+    if (index === xIndex) continue;
+    if (headers[index]) signalIndexes.push(index);
+  }
+  if (signalIndexes.length < 1) return null;
+  const x = [];
+  const signalValues = signalIndexes.map(() => []);
+  for (let index = headerIndex + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (!line || line.startsWith("#") || line.startsWith("//") || line.startsWith("!")) continue;
+    const cells = splitRow(line);
+    if (cells.length !== headerCells.length) return null;
+    const xValue = toNumber(cells[xIndex]);
+    if (xValue === null) return null;
+    const yValues = signalIndexes.map((col) => toNumber(cells[col]));
+    if (yValues.some((value) => value === null)) return null;
+    x.push(xValue);
+    yValues.forEach((value, at2) => signalValues[at2].push(value));
+  }
+  if (x.length < 5) return null;
+  const pairPattern = /^(.*?)(?:[_\-\s]+)?(raw|normalized|normalised)$/;
+  const plain = [];
+  const rawByPrefix = /* @__PURE__ */ new Map();
+  const normalizedByPrefix = /* @__PURE__ */ new Map();
+  for (const index of signalIndexes) {
+    const header = headerCells[index];
+    const normalizedHeader = headers[index];
+    const match = pairPattern.exec(normalizedHeader);
+    if (match) {
+      const prefix = match[1].replace(/^_+|_+$/g, "");
+      if (!prefix) {
+        plain.push({ index, name: header, header });
+        continue;
+      }
+      const entry = { index, name: prefix, header };
+      if (match[2] === "raw") {
+        if (rawByPrefix.has(prefix)) return null;
+        rawByPrefix.set(prefix, entry);
+      } else {
+        if (normalizedByPrefix.has(prefix)) return null;
+        normalizedByPrefix.set(prefix, entry);
+      }
+    } else {
+      plain.push({ index, name: header, header });
+    }
+  }
+  const components = [];
+  const seenPrefix = /* @__PURE__ */ new Set();
+  for (const [prefix, rawEntry] of rawByPrefix) {
+    const normalizedEntry = normalizedByPrefix.get(prefix);
+    components.push({
+      name: rawEntry.name,
+      header: rawEntry.header,
+      raw: signalValues[signalIndexes.indexOf(rawEntry.index)],
+      ...normalizedEntry ? {
+        normalized: signalValues[signalIndexes.indexOf(normalizedEntry.index)],
+        normalizedHeader: normalizedEntry.header
+      } : {}
+    });
+    seenPrefix.add(prefix);
+  }
+  for (const [prefix, entry] of normalizedByPrefix) {
+    if (seenPrefix.has(prefix)) continue;
+    plain.push({ index: entry.index, name: entry.header, header: entry.header });
+  }
+  for (const entry of plain) {
+    components.push({
+      name: entry.name,
+      header: entry.header,
+      raw: signalValues[signalIndexes.indexOf(entry.index)]
+    });
+  }
+  if (!components.length) return null;
+  let axis3 = x.slice();
+  if (axis3.length > 1 && axis3[0] > axis3[axis3.length - 1]) {
+    axis3.reverse();
+    for (const component of components) component.raw.reverse();
+    for (const component of components) if (component.normalized) component.normalized.reverse();
+  }
+  const normalizationNote = typeof metadata?.normalization === "string" ? metadata.normalization : void 0;
+  const signalUnit = typeof metadata?.signal_unit === "string" ? metadata.signal_unit : void 0;
+  const unit = typeof metadata?.unit === "string" ? metadata.unit : void 0;
+  let signalUnitWarning;
+  if (signalUnit && signalUnit !== "unverified") {
+    signalUnitWarning = `\u4FE1\u53F7\u5355\u4F4D\u6807\u6CE8\u4E3A ${signalUnit}${unit ? `\uFF08${unit}\uFF09` : ""}\uFF0C\u8BF7\u6838\u5BF9\u540E\u7528\u4E8E\u5B9A\u91CF\u3002`;
+  } else if (signalUnit === "unverified") {
+    signalUnitWarning = "\u4FE1\u53F7\u5355\u4F4D\u6765\u6E90\u6807\u6CE8\u4E3A unverified\uFF0C\u8BF7\u6838\u5BF9\u540E\u518D\u7528\u4E8E\u5B9A\u91CF\u3002";
+  }
+  return {
+    x: axis3,
+    xLabel: formatRamanAxisLabel(axisLabelForHeader(headerCells[xIndex])),
+    xHeader: headerCells[xIndex],
+    yLabel: "Intensity",
+    components,
+    ...normalizationNote ? { normalizationNote } : {},
+    ...signalUnitWarning ? { signalUnitWarning } : {}
+  };
+}
+
 // src/agentSkills/spectraflow/raman.ts
 var RAMAN_WORKSPACE_URL = "https://www.spectraflow.cn/?module=raman";
 var MAX_RAMAN_BYTES = maxRamanVendorFileBytes;
@@ -4918,6 +5087,9 @@ function ramanIntensityUnit(label) {
   if (/\belectrons?\b/i.test(text2)) return "electrons";
   if (/\brelative\b/i.test(text2)) return "relative";
   return "unknown";
+}
+function formatRamanAxisLabel(label) {
+  return label.replace(/\bcm(?:\^-1|-1)/g, "cm\u207B\xB9");
 }
 function normalizeRange(range) {
   if (!range) return null;
@@ -5165,6 +5337,8 @@ async function prepareRamanFileAll(file, options = {}) {
   const vendor = await readRamanVendorFile(file, readOptions);
   const warnings = [];
   if (!vendor) {
+    const table = await prepareRamanTableFile(file, options);
+    if (table) return table;
     const text2 = await readRamanText(file);
     const parsed2 = parseSpectrum1DContent(text2, file.name, { expectedType: "raman" });
     const { preview, summary } = buildRamanPreview(
@@ -5222,6 +5396,114 @@ async function prepareRamanFileAll(file, options = {}) {
     warnings.push(RAMAN_MIXED_AXIS_NOTE);
   }
   return { previews, summaries, warnings };
+}
+function buildRamanRawTablePreview(xInput, rawY, normalizedY, name, sourceFile, xLabel, yLabel, range, notes, normalizationNote) {
+  let x = xInput.slice();
+  let y = rawY.slice();
+  let norm = normalizedY?.slice();
+  const warnings = [];
+  if (x[0] > x[x.length - 1]) {
+    x.reverse();
+    y.reverse();
+    norm?.reverse();
+    warnings.push("\u5DF2\u6309\u62C9\u66FC\u4F4D\u79FB\u5347\u5E8F\u6392\u5217\uFF1B\u539F\u59CB\u884C\u672A\u6539\u52A8\u3002");
+  }
+  const fullBounds = [x[0], x[x.length - 1]];
+  const explicit = normalizeRange(range);
+  assertRamanRange(x, explicit, fullBounds);
+  const initialRange = explicit ?? fullBounds;
+  const count = x.length;
+  const preview = {
+    kind: "raman",
+    name,
+    sourceFile,
+    x,
+    rawY: y,
+    processedY: y.slice(),
+    repaired: 0,
+    baseline: new Array(count).fill(0),
+    baselineSettings: defaultRamanBaselineSettings(count),
+    initialRange,
+    xLabel,
+    yLabel,
+    format: null,
+    notes: [...notes],
+    rawOnly: true,
+    ...norm ? { normalizedY: norm, normalizationNote } : {}
+  };
+  const summary = {
+    kind: "raman",
+    points: count,
+    xLabel,
+    signalLabel: yLabel,
+    viewRange: initialRange,
+    repairedSamples: 0,
+    baselineCorrected: false,
+    peakCount: 0,
+    peakPositions: [],
+    peaks: [],
+    peakSource: "none",
+    normalized: false,
+    ...norm ? { hasNormalizedColumn: true, normalizationNote } : {},
+    intensityUnit: ramanIntensityUnit(yLabel),
+    observationWindow: fullBounds,
+    format: null,
+    warnings: [...notes, ...warnings]
+  };
+  return { preview, summary };
+}
+async function prepareRamanTableFile(file, options = {}) {
+  if (file.size > MAX_RAMAN_BYTES) throw new Error("\u5F53\u524D\u62C9\u66FC\u6587\u4EF6\u8BFB\u53D6\u4E0A\u9650\u4E3A 128MB\u3002");
+  const readOptions = {
+    previewUnconvertedAxis: true,
+    ...options.axisUnit ? { axisUnit: options.axisUnit } : {},
+    ...options.laserNm !== void 0 ? { laserNm: options.laserNm } : {}
+  };
+  const vendor = await readRamanVendorFile(file, readOptions);
+  if (vendor) return null;
+  const text2 = await readRamanText(file);
+  const table = parseRamanTextTable(text2);
+  if (!table) return null;
+  const previews = [];
+  const summaries = [];
+  const warnings = [];
+  for (const component of table.components) {
+    const notes = [];
+    if (table.signalUnitWarning) notes.push(table.signalUnitWarning);
+    let preview;
+    let summary;
+    if (component.normalized) {
+      notes.push("\u6587\u4EF6\u4E3A raw/normalized \u6210\u5BF9\u5BFC\u51FA\uFF1A\u9ED8\u8BA4\u663E\u793A raw \u539F\u503C\uFF08\u4E0D\u505A\u57FA\u7EBF\u5904\u7406\uFF09\uFF0C\u300C\u5F52\u4E00\u5316\u300D\u5207\u6362\u4E3A\u6587\u4EF6\u63D0\u4F9B\u7684\u5F52\u4E00\u5316\u5217\u3002");
+      ({ preview, summary } = buildRamanRawTablePreview(
+        table.x,
+        component.raw,
+        component.normalized,
+        component.name,
+        file.name,
+        table.xLabel,
+        table.yLabel,
+        options.range ?? null,
+        notes,
+        table.normalizationNote ?? "\u6587\u4EF6\u63D0\u4F9B\u7684\u5F52\u4E00\u5316\u5217"
+      ));
+    } else {
+      ({ preview, summary } = buildRamanPreview(
+        table.x,
+        component.raw,
+        component.name,
+        file.name,
+        table.xLabel,
+        table.yLabel,
+        options.range ?? null,
+        null,
+        notes
+      ));
+    }
+    previews.push(preview);
+    summaries.push(summary);
+    warnings.push(...summary.warnings);
+  }
+  return { previews, summaries, warnings: [...new Set(warnings)] };
 }
 
 // src/agentSkills/spectraflow/ramanMapping.ts
@@ -6237,7 +6519,7 @@ function detectGenericExtrema(x, y, maxEach = 8) {
   };
   return { peaks: scan(1), troughs: scan(-1) };
 }
-function splitRow(line) {
+function splitRow2(line) {
   const trimmed = line.trim();
   if (trimmed.includes(",")) return trimmed.split(",").map((cell) => cell.trim());
   if (trimmed.includes("	")) return trimmed.split("	").map((cell) => cell.trim());
@@ -6258,7 +6540,7 @@ function prepareGeneric1D(name, content) {
   const y = [];
   const seen = /* @__PURE__ */ new Set();
   for (const line of lines) {
-    const cells = splitRow(line);
+    const cells = splitRow2(line);
     const values = cells.map(genericNumber).filter((value) => value !== null);
     const letters = cells.some((cell) => new RegExp("\\p{L}", "u").test(cell));
     if (values.length < 2) {
@@ -6484,7 +6766,7 @@ function gridNumber(cell) {
   const value = Number(normalized);
   return Number.isFinite(value) ? value : null;
 }
-function splitRow2(line) {
+function splitRow3(line) {
   if (line.includes(",")) return line.split(",").map((cell) => cell.trim());
   if (line.includes("	")) return line.split("	").map((cell) => cell.trim());
   return line.trim().split(/\s+/).map((cell) => cell.trim()).filter(Boolean);
@@ -6546,7 +6828,7 @@ function prepareGrid(name, content, labels = {}) {
   } else {
     const lines = text2.split(/\r?\n/).filter((line) => line.trim() !== "").filter((line) => !/^(#|\/\/|!)/.test(line.trimStart()));
     if (lines.length < 2) throw new Error(`${name}\uFF1A\u7F51\u683C\u81F3\u5C11\u9700\u8981\u4E00\u884C X \u8868\u5934\u4E0E\u4E00\u884C\u6570\u636E\u3002`);
-    const header = splitRow2(lines[0]);
+    const header = splitRow3(lines[0]);
     if (header.length < 2) throw new Error(`${name}\uFF1A\u9996\u884C\u5E94\u4E3A\u9996\u5217\u89D2\u6807\uFF08\u53EF\u7A7A\uFF09+ X \u5750\u6807\u5217\u3002`);
     const parsedX = header.slice(1).map((cell) => gridNumber(cell));
     if (parsedX.some((item) => item === null)) throw new Error(`${name}\uFF1A\u9996\u884C X \u5750\u6807\u5FC5\u987B\u662F\u6570\u503C\uFF08\u89D2\u6807\u5355\u5143\u683C\u53EF\u7559\u7A7A\u6216\u653E\u6807\u7B7E\uFF09\u3002`);
@@ -6554,7 +6836,7 @@ function prepareGrid(name, content, labels = {}) {
     y = [];
     const body = [];
     for (let i = 1; i < lines.length; i += 1) {
-      const cells = splitRow2(lines[i]);
+      const cells = splitRow3(lines[i]);
       if (cells.length !== header.length) {
         throw new Error(`${name}\uFF1A\u7B2C ${i + 1} \u884C\u5217\u6570\uFF08${cells.length}\uFF09\u4E0E\u8868\u5934\uFF08${header.length}\uFF09\u4E0D\u4E00\u81F4\uFF1B\u7F51\u683C\u5FC5\u987B\u4E3A\u77E9\u5F62\u4E14\u65E0\u7F3A\u5217\u3002`);
       }
@@ -7660,15 +7942,15 @@ function inferSignalMode(headerLine, values) {
   }
   return "unknown";
 }
-function normalizeHeader(value) {
+function normalizeHeader2(value) {
   return value.toLowerCase().replace(/[\s_()[\]{}%-]+/g, "");
 }
 function isWavenumberHeader(value) {
-  const header = normalizeHeader(value);
+  const header = normalizeHeader2(value);
   return header.includes("wavenumber") || header.includes("waveno") || header === "wn" || header.includes("cm1") || header.includes("cm-1") || header.includes("cm\u207B\xB9");
 }
 function isSignalHeader(value) {
-  const header = normalizeHeader(value);
+  const header = normalizeHeader2(value);
   return header.includes("abs") || header.includes("trans") || header.includes("intensity") || header.includes("signal");
 }
 function averageDuplicateX(rows2) {
@@ -18314,6 +18596,51 @@ function coordinateOption(value, count, flag) {
   }
   return values.map(Number);
 }
+function ramanBatchResult(samples, summaries, warnings) {
+  const rawAxisMode = samples.every((sample) => sample.rawAxis === true);
+  const mixedAxisMode = samples.some((sample) => sample.rawAxis === true) && !rawAxisMode;
+  const noBaselineProcessing = samples.every((sample) => sample.rawAxis === true || sample.rawOnly === true);
+  const first = samples[0];
+  return {
+    kind: "raman-batch",
+    technique: "raman",
+    workspaceUrl: RAMAN_WORKSPACE_URL,
+    warnings: [...new Set(warnings)],
+    sampleCount: samples.length,
+    points: samples.map((sample) => sample.x.length),
+    xAxisLabel: first.xLabel,
+    signalLabel: first.yLabel,
+    xAxisUnit: rawAxisMode ? null : "cm-1",
+    viewRange: first.initialRange,
+    repairedSamples: samples.reduce((sum, sample) => sum + sample.repaired, 0),
+    baselineCorrected: !noBaselineProcessing,
+    ...rawAxisMode ? { rawAxis: true } : {},
+    ...mixedAxisMode ? { mixedAxis: true } : {},
+    peaks: rawAxisMode ? [] : samples.map((sample, index) => {
+      const summary = summaries[index];
+      const peakPositions = summary?.peakPositions ?? [];
+      return {
+        name: sample.name,
+        sourceFile: sample.sourceFile,
+        peakCount: summary?.peakCount ?? peakPositions.length,
+        peakPositions,
+        peaks: summary?.peaks ?? [],
+        peakSource: summary?.peakSource ?? (sample.rawAxis ? "none" : "default-curve"),
+        baselineCorrected: summary?.baselineCorrected ?? false,
+        baselineSettings: summary?.baselineSettings ?? null,
+        repairedSamples: summary?.repairedSamples ?? sample.repaired,
+        normalized: summary?.normalized ?? false,
+        rawOnly: sample.rawOnly === true,
+        ...sample.normalizedY ? { hasNormalizedColumn: true, normalizationNote: sample.normalizationNote ?? null } : {},
+        xAxisUnit: sample.rawAxis ? null : "cm-1",
+        intensityUnit: summary?.intensityUnit ?? "unknown",
+        observationWindow: summary?.observationWindow ?? [sample.x[0], sample.x[sample.x.length - 1]],
+        viewRange: summary?.viewRange ?? null
+      };
+    }),
+    format: first.format ?? null
+  };
+}
 async function run() {
   const { positionals, values } = parseArgs({
     options: {
@@ -18394,6 +18721,9 @@ async function run() {
       if (row?.kind !== "raman") continue;
       if (![row.x, row.processedY, row.baseline].every(Array.isArray) || row.x.length !== row.processedY.length || row.x.length !== row.baseline.length) {
         throw new Error("\u62C9\u66FC\u5750\u6807\u3001\u5F3A\u5EA6\u6216\u57FA\u7EBF\u957F\u5EA6\u4E0D\u4E00\u81F4\u3002");
+      }
+      if (row.normalizedY !== void 0 && (!Array.isArray(row.normalizedY) || row.normalizedY.length !== row.x.length)) {
+        throw new Error("\u62C9\u66FC\u5F52\u4E00\u5316\u5217\u957F\u5EA6\u4E0E\u5750\u6807\u4E0D\u4E00\u81F4\u3002");
       }
       row.defaultY = row.processedY.map((v, i) => v - row.baseline[i]);
     }
@@ -18936,44 +19266,7 @@ async function run() {
     const payload = { kind: "raman-batch", samples };
     const batchContents = {};
     batchContents[deliveryFileName] = contents_preview(html, payload);
-    const first = samples[0];
-    const batchResult = {
-      kind: "raman-batch",
-      technique: "raman",
-      workspaceUrl: RAMAN_WORKSPACE_URL,
-      warnings: [...new Set(batchWarnings)],
-      sampleCount: samples.length,
-      points: samples.map((sample) => sample.x.length),
-      xAxisLabel: first.xLabel,
-      signalLabel: first.yLabel,
-      xAxisUnit: rawAxisMode ? null : "cm-1",
-      viewRange: first.initialRange,
-      repairedSamples: samples.reduce((sum, sample) => sum + sample.repaired, 0),
-      baselineCorrected: !rawAxisMode,
-      ...rawAxisMode ? { rawAxis: true } : {},
-      ...mixedAxisMode ? { mixedAxis: true } : {},
-      peaks: rawAxisMode ? [] : samples.map((sample, index) => {
-        const summary = sampleSummaries[index];
-        const peakPositions = summary?.peakPositions ?? [];
-        return {
-          name: sample.name,
-          sourceFile: sample.sourceFile,
-          peakCount: summary?.peakCount ?? peakPositions.length,
-          peakPositions,
-          peaks: summary?.peaks ?? [],
-          peakSource: summary?.peakSource ?? (sample.rawAxis ? "none" : "default-curve"),
-          baselineCorrected: summary?.baselineCorrected ?? false,
-          baselineSettings: summary?.baselineSettings ?? null,
-          repairedSamples: summary?.repairedSamples ?? sample.repaired,
-          normalized: summary?.normalized ?? false,
-          xAxisUnit: sample.rawAxis ? null : "cm-1",
-          intensityUnit: summary?.intensityUnit ?? "unknown",
-          observationWindow: summary?.observationWindow ?? [sample.x[0], sample.x[sample.x.length - 1]],
-          viewRange: summary?.viewRange ?? null
-        };
-      }),
-      format: first.format ?? null
-    };
+    const batchResult = ramanBatchResult(samples, sampleSummaries, batchWarnings);
     await writeOut(directory, batchContents);
     console.log(JSON.stringify({ ...batchResult, files: Object.keys(batchContents).map((name) => resolve(directory, name)) }, null, 2));
     return;
@@ -19191,43 +19484,52 @@ async function run() {
       warnings.push(...mapping.summary.warnings);
       result = { ...mapping.summary, warnings };
     } else {
-      const { preview, summary } = await prepareRamanFile(loaded.file, { axisUnit, laserNm, spectrumIndex, range: ramanRange });
-      contents[deliveryFileName] = html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(preview).replace(/</g, "\\u003c"));
-      warnings.push(...summary.warnings);
-      if (preview.kind === "raw") {
-        result = {
-          kind: "raw",
-          technique: "raman",
-          workspaceUrl: RAMAN_WORKSPACE_URL,
-          warnings,
-          points: summary.points,
-          xAxisLabel: summary.xLabel,
-          signalLabel: summary.signalLabel,
-          format: summary.format ?? null
-        };
+      const table = await prepareRamanTableFile(loaded.file, { axisUnit, laserNm, range: ramanRange });
+      if (table && table.previews.length) {
+        const samples = table.previews;
+        const payload = { kind: "raman-batch", samples };
+        contents[deliveryFileName] = contents_preview(html, payload);
+        warnings.push(...table.warnings);
+        result = ramanBatchResult(samples, table.summaries, warnings);
       } else {
-        result = {
-          kind: "raman",
-          technique: "raman",
-          workspaceUrl: RAMAN_WORKSPACE_URL,
-          warnings,
-          points: preview.x.length,
-          xAxisLabel: preview.xLabel,
-          signalLabel: preview.yLabel,
-          xAxisUnit: "cm-1",
-          viewRange: preview.initialRange,
-          repairedSamples: preview.repaired,
-          baselineCorrected: true,
-          peakCount: summary.peakCount ?? 0,
-          peakPositions: summary.peakPositions ?? [],
-          peaks: summary.peaks ?? [],
-          peakSource: summary.peakSource ?? "default-curve",
-          baselineSettings: summary.baselineSettings ?? preview.baselineSettings,
-          normalized: summary.normalized ?? false,
-          intensityUnit: summary.intensityUnit ?? "unknown",
-          observationWindow: summary.observationWindow ?? [preview.x[0], preview.x[preview.x.length - 1]],
-          format: preview.format ?? null
-        };
+        const { preview, summary } = await prepareRamanFile(loaded.file, { axisUnit, laserNm, spectrumIndex, range: ramanRange });
+        contents[deliveryFileName] = html.replace("__SPECTRAFLOW_DATA__", () => JSON.stringify(preview).replace(/</g, "\\u003c"));
+        warnings.push(...summary.warnings);
+        if (preview.kind === "raw") {
+          result = {
+            kind: "raw",
+            technique: "raman",
+            workspaceUrl: RAMAN_WORKSPACE_URL,
+            warnings,
+            points: summary.points,
+            xAxisLabel: summary.xLabel,
+            signalLabel: summary.signalLabel,
+            format: summary.format ?? null
+          };
+        } else {
+          result = {
+            kind: "raman",
+            technique: "raman",
+            workspaceUrl: RAMAN_WORKSPACE_URL,
+            warnings,
+            points: preview.x.length,
+            xAxisLabel: preview.xLabel,
+            signalLabel: preview.yLabel,
+            xAxisUnit: "cm-1",
+            viewRange: preview.initialRange,
+            repairedSamples: preview.repaired,
+            baselineCorrected: true,
+            peakCount: summary.peakCount ?? 0,
+            peakPositions: summary.peakPositions ?? [],
+            peaks: summary.peaks ?? [],
+            peakSource: summary.peakSource ?? "default-curve",
+            baselineSettings: summary.baselineSettings ?? preview.baselineSettings,
+            normalized: summary.normalized ?? false,
+            intensityUnit: summary.intensityUnit ?? "unknown",
+            observationWindow: summary.observationWindow ?? [preview.x[0], preview.x[preview.x.length - 1]],
+            format: preview.format ?? null
+          };
+        }
       }
     }
   }
