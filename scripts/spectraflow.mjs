@@ -6709,7 +6709,8 @@ function prepareTable(sourceFile, input, options = {}) {
       });
     });
   } else {
-    rows2 = parseDelimited(text2);
+    const tableText = text2.replace(/^(?:[ \t]*#[^\r\n]*(?:\r?\n|$))+/, "");
+    rows2 = parseDelimited(tableText);
     if (!rows2.length) throw new Error("\u6CA1\u6709\u53EF\u9884\u89C8\u7684\u8BB0\u5F55\u3002");
     const first = rows2[0];
     const headerless = options.noHeader || first.every((s) => missing(s) || sampleNumber(s) !== null);
@@ -13310,6 +13311,159 @@ function splitFlexible3(line) {
   if (trimmed.includes("	")) return trimmed.split("	").map((cell) => cell.trim());
   return trimmed.split(/\s+/).map((cell) => cell.trim()).filter(Boolean);
 }
+function ramanWideHeaderNormalize(cell) {
+  return cell.replace(/^\uFEFF/, "").replace(/^["']|["']$/g, "").trim().toLowerCase().replace(/[\u207B]/g, "-").replace(/[\u00B9]/g, "1").replace(/[^a-z0-9%.\u4e00-\u9fa5]+/g, "_").replace(/^_+|_+$/g, "");
+}
+function isExplicitRamanShiftHeader(cell) {
+  const normalized = cell.replace(/^\uFEFF/, "").replace(/^["']|["']$/g, "").trim().toLowerCase().replace(/[\u207B]/g, "-").replace(/[\u00B9]/g, "1");
+  return /raman[\s_-]*shift/.test(normalized) || /拉曼\s*(?:位移|频移|shift)/.test(normalized);
+}
+function readLeadingMetadata(lines) {
+  for (const line of lines) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    if (!trimmed.startsWith("#")) break;
+    const candidate = trimmed.slice(1).trim();
+    if (!candidate.startsWith("{")) continue;
+    try {
+      const parsed2 = JSON.parse(candidate);
+      if (parsed2 && typeof parsed2 === "object" && !Array.isArray(parsed2)) return parsed2;
+    } catch {
+    }
+  }
+  return null;
+}
+function splitTableRow(line) {
+  const trimmed = line.trim();
+  if (trimmed.includes(",")) return trimmed.split(",").map((cell) => cell.trim());
+  if (trimmed.includes("	")) return trimmed.split("	").map((cell) => cell.trim());
+  return trimmed.split(/\s+/).map((cell) => cell.trim()).filter(Boolean);
+}
+function detectExplicitRamanWideTable(content) {
+  const lines = content.replace(/^\uFEFF/, "").split(/\r?\n/).map((line) => line.trim());
+  const metadata = readLeadingMetadata(lines);
+  let headerIndex = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line || /^(?:#|\/\/|!)/.test(line)) continue;
+    const cells = splitTableRow(line);
+    if (!cells.length) continue;
+    if (cells.some((cell) => /[a-zA-Z%\u4e00-\u9fa5]/.test(cell))) {
+      headerIndex = i;
+      break;
+    }
+  }
+  if (headerIndex < 0) return null;
+  const headers = splitTableRow(lines[headerIndex]);
+  if (headers.length < 3) return null;
+  if (!isExplicitRamanShiftHeader(headers[0])) return null;
+  const normalized = headers.map(ramanWideHeaderNormalize);
+  if (normalized.some((header) => !header) || new Set(normalized).size !== normalized.length) return null;
+  const signalIndexes = headers.slice(1).map((_, index) => index + 1);
+  const otherQuantity = /(?:^|_)(?:wavelength|nm|ppm|2theta|2θ|time|delay|decay|temperature|baseline|index|row|波长|时间|温度|序号)(?:_|$)|wavelength|波长|ppm|2theta|2θ|temperature|温度|delay|decay/i;
+  if (signalIndexes.some((index) => otherQuantity.test(normalized[index]))) return null;
+  const pairPattern = /^(.*?)(?:[_\-\s]+)?(raw|normalized|normalised)$/;
+  const rawPrefixes = /* @__PURE__ */ new Set();
+  const normalizedPrefixes = /* @__PURE__ */ new Set();
+  const plainSeries = /* @__PURE__ */ new Set();
+  for (const index of signalIndexes) {
+    const match = pairPattern.exec(normalized[index]);
+    if (match) {
+      const prefix = match[1].replace(/^_+|_+$/g, "");
+      if (!prefix) {
+        plainSeries.add(index);
+        continue;
+      }
+      const bucket = match[2] === "raw" ? rawPrefixes : normalizedPrefixes;
+      if (bucket.has(prefix)) return null;
+      bucket.add(prefix);
+    } else {
+      plainSeries.add(index);
+    }
+  }
+  const pairedSeries = [...rawPrefixes].filter((prefix) => normalizedPrefixes.has(prefix)).length;
+  const unmatchedSeries = [...rawPrefixes].filter((prefix) => !normalizedPrefixes.has(prefix)).length + [...normalizedPrefixes].filter((prefix) => !rawPrefixes.has(prefix)).length;
+  const seriesCount = pairedSeries + unmatchedSeries + plainSeries.size;
+  if (seriesCount < 1 || pairedSeries === 0 && seriesCount < 2) return null;
+  const xValues = [];
+  let yMin = Infinity, yMax = -Infinity;
+  for (let i = headerIndex + 1; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!line || /^(?:#|\/\/|!)/.test(line)) continue;
+    const cells = splitTableRow(line);
+    if (cells.length !== headers.length) return null;
+    const values = cells.map(numericValue);
+    if (values.some((value) => value === null)) return null;
+    xValues.push(values[0]);
+    for (let column = 1; column < values.length; column += 1) {
+      const value = values[column];
+      if (value < yMin) yMin = value;
+      if (value > yMax) yMax = value;
+    }
+  }
+  if (xValues.length < 5) return null;
+  const xMin = Math.min(...xValues), xMax = Math.max(...xValues);
+  if (!Number.isFinite(xMin) || !Number.isFinite(xMax) || xMin === xMax) return null;
+  const sample = typeof metadata?.sample === "string" ? metadata.sample : void 0;
+  const signalUnit = typeof metadata?.signal_unit === "string" ? metadata.signal_unit : void 0;
+  const unit = typeof metadata?.unit === "string" ? metadata.unit : void 0;
+  const normalization = typeof metadata?.normalization === "string" ? metadata.normalization : void 0;
+  return {
+    headers,
+    axisHeader: headers[0],
+    seriesCount,
+    pairedSeries,
+    plainSeries: seriesCount - pairedSeries,
+    points: xValues.length,
+    x: [xMin, xMax],
+    xFirst: xValues[0],
+    xLast: xValues[xValues.length - 1],
+    y: [yMin, yMax],
+    ...sample ? { sample } : {},
+    ...signalUnit ? { signalUnit } : {},
+    ...unit ? { unit } : {},
+    ...normalization ? { normalization } : {}
+  };
+}
+function explicitRamanWideInspection(wide, context, fileName, byteLength, grid2) {
+  const paired = wide.pairedSeries > 0;
+  const evidence = [
+    `\u9996\u5217\u8868\u5934\u4E3A\u660E\u786E Raman shift\uFF08${wide.axisHeader}\uFF09\uFF0C\u4E0D\u662F\u4EC5\u51ED\u6587\u4EF6\u540D\u6216\u540E\u7F00`,
+    paired ? `\u68C0\u6D4B\u5230 ${wide.pairedSeries} \u7EC4 raw/normalized \u6210\u5BF9 component\uFF08\u5171 ${wide.seriesCount} \u6761\u62C9\u66FC\u8C31\u3001${wide.points} \u4E2A\u91C7\u6837\u70B9\uFF0C\u884C/\u5217\u7ED3\u6784\u4E00\u81F4\u4E14\u5168\u90E8\u4E3A\u6709\u9650\u6570\u503C\uFF09` : `\u68C0\u6D4B\u5230 ${wide.seriesCount} \u4E2A\u660E\u786E\u7684 Raman \u4FE1\u53F7\u5217\uFF08${wide.points} \u4E2A\u91C7\u6837\u70B9\uFF0C\u884C/\u5217\u7ED3\u6784\u4E00\u81F4\u4E14\u5168\u90E8\u4E3A\u6709\u9650\u6570\u503C\uFF09`,
+    `Raman shift \u8303\u56F4 ${wide.x[0]}\u2013${wide.x[1]}\uFF0C\u4FE1\u53F7\u503C\u57DF ${wide.y[0]}\u2013${wide.y[1]}`,
+    ...wide.sample ? [`\u6587\u4EF6\u5143\u6570\u636E sample\uFF1A${wide.sample}`] : [],
+    ...wide.signalUnit ? [
+      wide.signalUnit === "unverified" ? `\u6587\u4EF6\u5143\u6570\u636E signal_unit=unverified${wide.unit ? `\uFF08unit=${wide.unit}\uFF09` : ""}\uFF1A\u4FE1\u53F7\u5355\u4F4D\u672A\u9A8C\u8BC1\uFF0C\u4FDD\u7559\u539F\u6CE8\u8BB0\uFF0C\u4E0D\u5047\u5B9A counts\u3001\u4E0D\u6362\u7B97\u6216\u7528\u4E8E\u5B9A\u91CF` : `\u6587\u4EF6\u5143\u6570\u636E signal_unit=${wide.signalUnit}${wide.unit ? `\uFF08unit=${wide.unit}\uFF09` : ""}\uFF0C\u4FDD\u7559\u539F\u5355\u4F4D\u6CE8\u8BB0`
+    ] : [],
+    ...wide.normalization ? [`\u6587\u4EF6\u5143\u6570\u636E normalization\uFF1A${wide.normalization}`] : []
+  ];
+  const candidate = capabilityCandidate("raman", 92, "high", evidence, { importable: true });
+  return {
+    fileName,
+    bytes: byteLength,
+    format: paired ? `Raman \u591A\u8C31\u5BBD\u8868\uFF08raw/normalized \u6210\u5BF9 component\uFF0C${wide.seriesCount} \u6761\uFF09` : `Raman \u591A\u8C31\u5BBD\u8868\uFF08${wide.seriesCount} \u6761\u4FE1\u53F7\u5217\uFF09`,
+    headers: context.headers,
+    sampleRows: context.sampleRows,
+    pointCount: wide.points,
+    x: {
+      first: wide.xFirst,
+      last: wide.xLast,
+      min: wide.x[0],
+      max: wide.x[1],
+      descending: wide.xFirst > wide.xLast
+    },
+    y: { min: wide.y[0], max: wide.y[1] },
+    ...grid2 ? { grid: grid2 } : {},
+    seriesCount: wide.seriesCount,
+    ...wide.sample ? { sample: wide.sample } : {},
+    ...wide.signalUnit ? { signalUnit: wide.signalUnit } : {},
+    candidates: [candidate],
+    recommended: "raman",
+    requiresConfirmation: confirmationRequired({ recommended: "raman", candidates: [candidate], importable: true }),
+    importable: true,
+    note: `\u6839\u636E\u660E\u786E Raman shift \u8F74\u8868\u5934\u4E0E ${paired ? "raw/normalized \u6210\u5BF9 component" : "\u591A\u4E2A Raman \u4FE1\u53F7\u5217"}\uFF08${wide.seriesCount} \u6761\u3001${wide.points} \u70B9\uFF09\u8BC6\u522B\u7684\u591A\u8C31\u5BBD\u8868${wide.signalUnit === "unverified" ? "\uFF1B\u4FDD\u7559\u539F\u5143\u6570\u636E signal_unit=unverified \u6CE8\u8BB0\uFF0C\u4FE1\u53F7\u5355\u4F4D\u672A\u9A8C\u8BC1\uFF0C\u4E0D\u731C counts" : wide.signalUnit ? `\uFF1B\u4FE1\u53F7\u5355\u4F4D\u4FDD\u7559\u539F\u6CE8\u8BB0 ${wide.signalUnit}` : ""}\uFF1B\u53EF\u76F4\u63A5\u8FD0\u884C --technique raman \u4E13\u4E1A\u5165\u53E3\uFF0C\u65E0\u9700\u518D\u6B21\u786E\u8BA4\u6216\u8BA9\u7528\u6237\u8865\u53C2\u6570\u3002`
+  };
+}
 function numericValue(cell) {
   if (cell === void 0) return null;
   const normalized = cell.trim().replace(/^\uFEFF/, "").replace(/^["']|["']$/g, "").replace(/\u2212/g, "-");
@@ -13428,6 +13582,7 @@ function buildCandidates(context) {
       evidence.push(`\u6A2A\u5750\u6807\u6570\u503C\u8303\u56F4 ${context.x.min}\u2013${context.x.max} \u4E0E\u5E38\u89C1\u62C9\u66FC\u4F4D\u79FB\u8303\u56F4\u76F8\u7B26`);
     }
     if (/wavelength|波长|\bnm\b/.test(xText) && /absorbance|absorb|transmittance|透过率/.test(yText)) score -= 40;
+    if (/wavenumber|波数|cm\s*[-^]?\s*1|cm⁻¹/.test(xText) && /transmittance|透过率|%t\b|absorbance|absorb/.test(yText) && !/raman|拉曼|shift|位移/.test(xText)) score -= 30;
     if (/(?:^|[\s,(])(?:time|delay|decay|tcspc)(?:[\s_\-]*\(?(?:ps|ns|us|ms|s)\)?)?(?=[\s,)]|$)/i.test(xText) || /时间|衰减|延迟/.test(xText)) score -= 40;
     add("raman", score, evidence);
   }
@@ -13905,6 +14060,10 @@ function inspectSpectrumText(content, fileName, byteLength) {
   }
   const vendorRaman = context.format !== null;
   const grid2 = detectNumericGrid(content.split(/\r?\n/));
+  if (context.format === null) {
+    const wideRaman = detectExplicitRamanWideTable(content);
+    if (wideRaman) return explicitRamanWideInspection(wideRaman, context, fileName, byteLength, grid2);
+  }
   const candidates = buildCandidates({
     fileName: context.fileName,
     headers: context.headers,
@@ -18696,13 +18855,30 @@ async function run() {
       throw new Error("--table \u53EA\u63A5\u53D7\u4E00\u4E2A\u8868\u683C\u6587\u4EF6\uFF0C\u53EF\u7528 --x\u3001--no-header\u3001--out\u3001--overwrite\uFF0C\u4E0D\u4E0E\u5176\u4ED6\u6A21\u5F0F\u6DF7\u7528\u3002");
     }
     const input2 = await readAnyInput(positionals[0], { maxBytes: 32 * 1024 * 1024 });
-    const { preview, summary } = prepareTable(input2.name, decodeTextInput(input2), { x: values.x, noHeader: values["no-header"] });
+    const tableText = decodeTextInput(input2);
+    const { preview, summary } = prepareTable(input2.name, tableText, { x: values.x, noHeader: values["no-header"] });
+    const wideRaman = !values["no-header"] ? detectExplicitRamanWideTable(tableText) : null;
+    const recommendation = wideRaman ? {
+      technique: "raman",
+      command: "--technique raman",
+      seriesCount: wideRaman.seriesCount,
+      points: wideRaman.points,
+      ...wideRaman.pairedSeries > 0 ? { pairedSeries: wideRaman.pairedSeries } : {},
+      ...wideRaman.sample ? { sample: wideRaman.sample } : {},
+      ...wideRaman.signalUnit ? { signalUnit: wideRaman.signalUnit } : {},
+      reason: `\u8868\u5934\u4E3A\u660E\u786E Raman shift\uFF08${wideRaman.axisHeader}\uFF09\uFF0C\u542B ${wideRaman.seriesCount} \u6761${wideRaman.pairedSeries > 0 ? " raw/normalized \u6210\u5BF9 component" : " Raman \u4FE1\u53F7\u5217"}\uFF08${wideRaman.points} \u70B9\uFF09\uFF1B\u4FE1\u53F7\u5355\u4F4D\u4FDD\u7559\u539F\u6CE8\u8BB0\uFF0C\u4E0D\u731C\u6D4B\u3002`
+    } : null;
+    const tableNotice = wideRaman ? "\u8BE5\u8F93\u5165\u662F\u660E\u786E\u7684 Raman \u591A\u8C31\u5BBD\u8868\uFF1A\u82E5\u7528\u6237\u8981\u540C\u56FE\u3001\u5806\u53E0\u6216\u5BF9\u6BD4\uFF08\u542B raw/normalized\uFF09\uFF0C\u8BF7\u76F4\u63A5\u7528 --technique raman\uFF0C\u4E0D\u8981\u62C6\u6210\u901A\u7528\u591A\u901A\u9053\uFF1B\u4EC5\u5F53\u7528\u6237\u660E\u786E\u8981\u8868\u683C\u65F6\u624D\u4FDD\u7559 --table\u3002\u5F53\u524D\u8868\u683C\u9875\u5DF2\u6309\u8BF7\u6C42\u751F\u6210\uFF08\u884C\u4E3A\u672A\u6539\u53D8\uFF09\u3002" : null;
     const directory2 = values.out ? resolve(values.out) : await defaultPreviewDirectory(positionals);
     const file = previewFileName(positionals, "table");
     const template = await readFile(new URL("../assets/table.html", import.meta.url), "utf8");
     const html2 = tagPreviewSources(contents_preview(template, preview), previewSourceKey(positionals));
     await writeNewOutput(directory2, { [file]: html2 }, { overwrite: values.overwrite });
-    console.log(JSON.stringify({ ...summary, files: [resolve(directory2, file)] }, null, 2));
+    console.log(JSON.stringify({
+      ...summary,
+      ...recommendation ? { recommendation, notice: tableNotice } : {},
+      files: [resolve(directory2, file)]
+    }, null, 2));
     return;
   }
   if (values.x !== void 0 || values["no-header"]) throw new Error("--x \u548C --no-header \u4EC5\u9002\u7528\u4E8E --table\u3002");
@@ -18802,11 +18978,14 @@ async function run() {
     const recommended = inspection2.recommended;
     const unambiguous = inspection2.requiresConfirmation === false;
     const question = unambiguous ? null : recommended === "generic" ? "\u5982\u9700\u5B9E\u9A8C\u4E13\u5C5E\u5224\u8BFB\u6216\u5B9A\u91CF\uFF0C\u8BF7\u786E\u8BA4\u5404\u901A\u9053\u7684\u542B\u4E49\u548C\u5355\u4F4D\uFF1B\u4EC5\u9700\u539F\u503C\u67E5\u770B\u53EF\u76F4\u63A5\u6309\u8868\u5934\u6210\u56FE\u3002" : recommended ? `\u5982\u9700\u6309 ${recommended} \u6A21\u5757\u5904\u7406\u6216\u505A\u5B9E\u9A8C\u4E13\u5C5E\u5224\u8BFB\uFF0C\u8BF7\u786E\u8BA4\uFF1B\u4EC5\u9700\u4E2D\u6027\u539F\u503C\u67E5\u770B\u53EF\u76F4\u63A5\u505A\u3002` : "\u5982\u9700\u5B9E\u9A8C\u4E13\u5C5E\u5224\u8BFB\uFF0C\u8BF7\u786E\u8BA4\u5B9E\u9A8C\u7C7B\u578B\u6216\u6570\u636E\u5404\u5217\u7684\u542B\u4E49\uFF1B\u4EC5\u9700\u4E2D\u6027\u539F\u503C\u67E5\u770B\u53EF\u76F4\u63A5\u505A\u3002";
+    const ramanWideDirect = unambiguous && recommended === "raman" && typeof inspection2.seriesCount === "number";
+    const nextStep = ramanWideDirect ? "\u5DF2\u6309\u5185\u5BB9\u8BC1\u636E\u8BC6\u522B\u4E3A\u591A\u6761 Raman \u8C31\uFF08requiresConfirmation=false\uFF09\uFF1A\u7528\u6237\u8981\u540C\u56FE\u3001\u5806\u53E0\u6216\u5BF9\u6BD4\uFF08\u542B raw/normalized\uFF09\u65F6\u76F4\u63A5\u8FD0\u884C --technique raman\uFF0C\u4FDD\u7559 raw/normalized \u4E0E\u4FE1\u53F7\u5355\u4F4D\u6CE8\u8BB0\uFF0C\u4E0D\u8981\u62C6\u6210\u901A\u7528\u591A\u901A\u9053 --table\uFF0C\u52FF\u8BA9\u7528\u6237\u989D\u5916\u6307\u5B9A\u53C2\u6570\uFF1B\u4EC5\u7528\u6237\u660E\u786E\u8981\u8868\u683C\u65F6\u624D --table\u3002" : unambiguous ? INSPECT_NEXT_STEP_DIRECT : INSPECT_NEXT_STEP_AMBIGUOUS;
     console.log(JSON.stringify({
       action: unambiguous ? "PROCEED" : "ASK_USER",
       ...question !== null ? { question } : {},
       ...inspection2,
-      nextStep: unambiguous ? INSPECT_NEXT_STEP_DIRECT : INSPECT_NEXT_STEP_AMBIGUOUS
+      ...ramanWideDirect ? { recommendedCommand: "--technique raman" } : {},
+      nextStep
     }, null, 2));
     return;
   }

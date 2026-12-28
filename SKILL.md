@@ -5,7 +5,7 @@ compatibility: Bundled CLI requires Node.js 22+ and local file access. Offline H
 agent_created: true
 metadata:
   author: SpectraFlow
-  version: "0.11.6"
+  version: "0.11.7"
 ---
 # SpectraFlow
 
@@ -28,6 +28,7 @@ node scripts/spectraflow.mjs "样品.wdf" --technique raman
 - **只访问所需文件。** 只读取用户明确指定的文件及完成当前请求必需的配套文件，不主动查看同目录或相邻位置的无关样本。
 - **缺测核对。** 有缺测时按原始行逐行核对位置与数量，区分最后缺测与首个恢复点，不把恢复点计入缺测区间。
 - **专业工具**按需调用，使用此路径必须显式传 `--technique` 和工具名。简单一维峰谷可用 `--technique generic`。专业工具名如下。
+- **Raman 多谱宽表**：确认 Raman 且有多列/多条对比（含 raw/normalized 成对 component）时优先 `--technique raman`，不要拆成通用多通道 `--table`；仅用户明确要表格才用 `--table`。`--inspect` 已确认或推荐时直接运行对应专业入口，勿让用户再指定参数。
 
 <!-- MODULE_CAPABILITIES_START -->
 `uvvis`、`raman`、`tas`、`ftir`、`nmr`、`xrd`、`pl`、`trpl`、`afm`、`tem`、`sem`

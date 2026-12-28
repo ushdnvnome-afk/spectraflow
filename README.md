@@ -30,7 +30,7 @@ git clone https://github.com/ushdnvnome-afk/spectraflow-skill.git ~/.claude/skil
 # WorkBuddy 用户把目标路径换成 ~/.workbuddy/skills/spectraflow
 ```
 
-升级前先保留个人修改。用新版分发包覆盖原文件夹，或在克隆的技能目录里执行 `git pull --ff-only`。重新打开会话，确认加载的 `SKILL.md` 中版本为 `0.11.6`。已有 HTML 保留生成时的功能；要使用新版多谱对比、TAS 清晰度和纯净表格页，请从原始数据重新生成预览。
+升级前先保留个人修改。用新版分发包覆盖原文件夹，或在克隆的技能目录里执行 `git pull --ff-only`。重新打开会话，确认加载的 `SKILL.md` 中版本为 `0.11.7`。已有 HTML 保留生成时的功能；要使用新版多谱对比、TAS 清晰度和纯净表格页，请从原始数据重新生成预览。
 
 ## 直接处理、中性预览与确认
 
