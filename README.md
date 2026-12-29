@@ -123,33 +123,122 @@ WorkBuddy 用户可直接在技能商店搜索 **SpectraFlow**。其他客户端
 
 ## English
 
-[**SpectraFlow website**](https://www.spectraflow.cn/) · [Download ZIP](https://github.com/ushdnvnome-afk/spectraflow-skill/archive/refs/heads/main.zip) · [Report an issue](https://github.com/ushdnvnome-afk/spectraflow-skill/issues)
+[**SpectraFlow website**](https://www.spectraflow.cn/) · [Supported data and formats](#supported-data-and-formats) · [Quick install](#quick-install) · [Report an issue](https://github.com/ushdnvnome-afk/spectraflow-skill/issues) · [简体中文](#spectraflow-skill)
 
-**Explore scientific data in your AI assistant and open the interactive results offline.**
+**Turn an instrument file into an interactive plot with a single prompt. Read values, compare samples, and export the data.**
 
-> Plot a transient absorption heatmap. Extract the kinetics at 550 and 700 nm and compare how the two signals decay.
+Select SpectraFlow in WorkBuddy, Codex, or another compatible client. Attach your experimental data and ask a question.
 
-### Supported files
+> Plot a heatmap of this transient absorption dataset. Extract the kinetic traces at 550 nm and 700 nm and compare how the signals decay at the two wavelengths.
 
-| Technique | Direct input examples |
+Open the generated HTML file offline. Select a wavelength and a delay time on the heatmap to see the kinetic trace at that wavelength and the transient spectrum at that delay. Both views update together as you change your selection.
+
+You can also use [SpectraFlow online](https://www.spectraflow.cn/) without installing the skill.
+
+### Supported data and formats
+
+SpectraFlow includes specialized analysis modules for a range of experimental techniques. They can read both native instrument files and common scientific data formats.
+
+#### Common data formats
+
+For most techniques, SpectraFlow can read CSV, TSV, TXT, and other plain-text files in a variety of layouts.
+
+- Two-column and multicolumn spectra
+- Measurements from multiple samples or components
+- Time series and multichannel experimental records
+- Two-dimensional numerical matrices and spatial scans
+- Instrument exports with acquisition parameters, column headers, and units
+
+The tables below list native instrument formats, technique-specific data layouts, and the main analyses available for each technique.
+
+#### Spectroscopy and diffraction
+
+| Technique | Supported instruments and file formats | Analysis and visualization |
+| --- | --- | --- |
+| **UV-Vis** · Ultraviolet–visible absorption spectroscopy | Agilent Cary DSW, spectra with multiple signals, and tables with paired columns and two header rows | Analyze absorption spectra, label characteristic peaks, compare samples, and read values with an interactive cursor. |
+| **Raman spectroscopy** | Renishaw WiRE WDF, HORIBA LabSpec L6S and TXT, WITec WIP, WITec Suite MAT, and Ocean Insight OceanView TXT | Remove cosmic-ray spikes, correct baselines, analyze peak positions, normalize intensities, and overlay or stack spectra. |
+| **Raman mapping** | HORIBA LabSpec L6M, LabSpec Mapping TXT, and WITec WIP | Inspect the spectrum at each point on a 2D map. Map peak height, area, position, and width. Calculate average spectra, analyze components, and combine maps into color composites. |
+| **FTIR** · Fourier transform infrared spectroscopy | Thermo OMNIC SPA, JCAMP-DX (JDX numerical tables), and absorbance or transmittance data plotted against wavenumber | Correct baselines, smooth spectra, calculate derivatives, convert between absorbance and transmittance, label characteristic peaks, and compare spectra. |
+| **NMR** · Nuclear magnetic resonance spectroscopy | Processed 1D Bruker spectra (`1r` and `procs`), optional companion files (`acqus`, `title`, `intrng`), and spectra with chemical shifts in ppm | Analyze chemical shifts, label peaks, integrate signals, and compare spectra. |
+| **XRD** · X-ray diffraction | Rigaku RASX, compatible Rigaku RAS files, and diffraction data with an explicitly labeled 2θ axis | Analyze and label diffraction peaks, correct baselines, and compare diffraction patterns. |
+| **PL** · Photoluminescence spectroscopy | Hitachi FDS, HORIBA LabSpec L6S with a wavelength axis, and emission or excitation spectra | Analyze characteristic peaks, normalize intensities, compare spectra, and fit curves interactively. |
+
+#### Time-resolved spectroscopy
+
+| Technique | Supported instruments and file formats | Analysis and visualization |
+| --- | --- | --- |
+| **TAS** · Transient absorption spectroscopy | Surface Xplorer UFS (Version2) and 2D matrices of absorbance change (ΔA) as a function of wavelength and delay time | Explore a 2D heatmap, transient spectra, and kinetic traces in three linked views. Extract traces at selected wavelengths, fit exponential decays, and estimate apparent lifetimes. |
+| **TRPL** · Time-resolved photoluminescence | SDT, ASC, photon counts versus time, and fluorescence decay curves | Analyze decays, fit single-, double-, or triple-exponential models, calculate lifetimes, and compare samples. |
+
+#### Microscopy and surface topography
+
+| Technique | Supported instruments and file formats | Analysis and visualization |
+| --- | --- | --- |
+| **AFM** · Atomic force microscopy | Shimadzu SPM-9700 SSP, Bruker Icon SPM, and 2D height matrices | Examine surface topography, level the image by subtracting a fitted plane, calculate roughness, draw interactive line profiles, and view the surface in 3D. |
+| **TEM** · Transmission electron microscopy | TIFF, PNG, JPEG, and 2D arrays of grayscale or pixel intensity values | Inspect images, compute fast Fourier transforms (FFT), measure lattice spacings, and extract intensity profiles. |
+| **SEM** · Scanning electron microscopy | TIFF, PNG, JPEG, and 2D arrays of grayscale or pixel intensity values | Examine surface morphology, segment and count particles, and calculate particle size distributions. |
+
+Supported microscopy images include compatible single-image TIFF files, 8-bit PNG files, and 8-bit JPEG files. Measuring lattice spacings or particle sizes in physical units requires reliable spatial calibration.
+
+#### Additional experimental techniques
+
+For experiments beyond the built-in modules, the AI agent running SpectraFlow can interpret file structures, write code, and perform scientific calculations. The examples below illustrate what the agent can attempt with the available data and tools.
+
+| Research area | Examples of experiments and data |
 | --- | --- |
-| Transient absorption (TAS) | Surface Xplorer Version2 UFS (wavelength in nm, time, dA/DA) or a CSV, TSV or TXT matrix with delays in ps across the top, wavelengths in nm down the first column and zero in the top-left cell |
-| Time-resolved photoluminescence (TRPL) | Single-point SDT, ASC or time–intensity tables. Export individual decay curves from spatial maps first. |
-| Raman | Renishaw WDF, LabSpec L6S, WITec WIP, WITec Suite Level-5 MAT and text spectra. For mapping, use LabSpec L6M, mapping TXT or WITec WIP. |
-| UV-Vis | Cary DSW with confirmed signal units and two-column, multichannel or paired-header text spectra |
-| Photoluminescence (PL) | Hitachi FDS, wavelength-based LabSpec L6S and text spectra |
-| FTIR | Thermo SPA, numeric JCAMP-DX XYDATA and two-column wavenumber tables |
-| NMR | Processed Bruker 1D data (`1r` plus `procs`) or ppm CSV/TSV |
-| XRD | Rigaku RASX, compatible single-scan RAS v1 files or tables with explicit 2θ and intensity columns |
-| AFM | Shimadzu SSP, Bruker Icon SPM or a single height matrix |
-| TEM | Single-image TIFF, 8-bit PNG or JPEG, or a numeric pixel matrix. Supply pixel calibration for lattice spacing. |
-| SEM | The same image formats and pixel matrices as TEM. Supply pixel calibration for physical particle sizes. |
-| General data | Two-column curves, multichannel logs, time series and rectangular grids in text or structured JSON. Preserve acquisition order for cyclic scans. |
+| **Electrochemistry** | Cyclic voltammetry (CV), linear sweep voltammetry (LSV), electrochemical impedance spectroscopy (EIS), galvanostatic charge–discharge (GCD), and chronoamperometry (CA) |
+| **Spectroscopy and spectrometry** | X-ray photoelectron spectroscopy (XPS), electron paramagnetic resonance (EPR/ESR), circular dichroism (CD), ultraviolet photoelectron spectroscopy (UPS), and energy-dispersive X-ray spectroscopy (EDS) |
+| **Thermal analysis** | Thermogravimetric analysis (TGA), differential scanning calorimetry (DSC), differential thermal analysis (DTA), and derivative thermogravimetry (DTG) |
+| **Chromatography and mass spectrometry** | High-performance liquid chromatography (HPLC), gas chromatography (GC), mass spectrometry (MS), liquid chromatography–mass spectrometry (LC-MS), and gas chromatography–mass spectrometry (GC-MS) |
+| **Optoelectronic characterization** | Current–voltage (I-V) curves, current density–voltage (J-V) curves, external quantum efficiency (EQE), photoresponse, and repeated light on/off cycles |
+| **Electrical and magnetic properties** | Resistivity, the Hall effect, dielectric properties, hysteresis loops, and magnetization as a function of temperature |
+| **Mechanical properties** | Stress–strain curves, tensile and compression tests, nanoindentation, and fatigue tests |
+| **Kinetics and stability** | Reaction kinetics, concentration changes, catalytic activity, cycling stability, and aging tests |
+| **Other experimental records** | Temperature, pressure, voltage, current, sensor readings, multichannel acquisition logs, time series, and 2D scans |
 
-Local tools can also extract tables, arrays and images from Office documents, PDF, HTML, HDF5, other MAT files and ZIP archives. Availability depends on the file layout and installed readers.
+#### Additional file formats
 
-### Installation
+| File category | Examples |
+| --- | --- |
+| **Spreadsheets and tables** | Excel (XLS, XLSX), CSV, and TSV |
+| **Documents and lab reports** | PDF, Word, PowerPoint, and HTML |
+| **Scientific data files** | MATLAB MAT, HDF5 (H5), and NumPy NPY/NPZ |
+| **Structured data** | JSON, XML, and nested arrays |
+| **Images** | TIFF, PNG, JPEG, BMP, GIF, WebP, and HEIF |
+| **Archives and data directories** | ZIP archives, experiment folders created by instrument software, and datasets spread across multiple files |
+| **Other native instrument files** | Binary files with identifiable data structures, proprietary vendor formats, and custom formats |
 
-Ask your agent to check for Node.js 22+ and install the full [repository](https://github.com/ushdnvnome-afk/spectraflow-skill) in a `spectraflow` folder under your client’s skills directory. The entry point is `spectraflow/SKILL.md`. WorkBuddy users can install **SpectraFlow** from the skill store.
+#### Interactive visualization and data export
 
-The HTML contains measurement data. Review it before sharing and check your AI client's data settings.
+| View | Interactive features |
+| --- | --- |
+| **1D curves and spectra** | Zoom, pan, read values with a cursor, label peaks and troughs, and select individual curves. |
+| **Multiple spectra** | Switch between samples, overlay or stack spectra, normalize intensities, and isolate individual spectra. |
+| **2D heatmaps** | Read coordinates, lock a position, inspect horizontal and vertical profiles, and export the matrix. |
+| **Multidimensional spectroscopy** | Explore spatial distributions and linked views of spectra and kinetic traces. |
+| **3D surface topography** | Rotate and zoom the surface, adjust the vertical scale, and examine surface features. |
+| **Multichannel measurements** | Change the horizontal axis, select channels, inspect values over a chosen range, and compare groups. |
+
+Depending on the task, SpectraFlow can generate and export **interactive HTML files, SVG vector graphics, high-resolution PNG images, and CSV data tables**.
+
+### Quick install
+
+Send the following request to an AI agent that can run local scripts.
+
+```text
+Install SpectraFlow from the following repository.
+https://github.com/ushdnvnome-afk/spectraflow-skill
+
+Check that Node.js 22 or later is available. Place the entire repository
+in a folder named spectraflow inside this client's skills directory.
+Verify that the entry point is spectraflow/SKILL.md and that the client
+can discover the skill.
+```
+
+In WorkBuddy, search for **SpectraFlow** in the skill store. For other clients, you can also [download the ZIP](https://github.com/ushdnvnome-afk/spectraflow-skill/archive/refs/heads/main.zip), extract it, rename the extracted folder to `spectraflow`, and place it in the client’s skills directory.
+
+---
+
+**The offline HTML file contains experimental data. Review its contents before sharing it.** SpectraFlow’s scripts and previews do not upload data. How your AI client handles files depends on the service and your settings. When reporting a problem in [GitHub Issues](https://github.com/ushdnvnome-afk/spectraflow-skill/issues), use anonymized or synthetic examples.
+
+[Changelog](CHANGELOG.md) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
