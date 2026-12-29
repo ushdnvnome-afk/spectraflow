@@ -1,6 +1,6 @@
 # SpectraFlow Skill
 
-[**SpectraFlow 官网**](https://www.spectraflow.cn/) · [支持的数据与格式](#支持的数据与格式) · [快速安装](#快速安装) · [问题反馈](https://github.com/ushdnvnome-afk/spectraflow-skill/issues) · [English](#english)
+[**SpectraFlow 官网**](https://www.spectraflow.cn/) · [支持的数据与格式](#支持的数据与格式) · [快速安装](#快速安装) · [问题反馈](https://github.com/ushdnvnome-afk/spectraflow/issues) · [English](#english)
 
 **把仪器文件交给 AI 助手，用一句话生成可以读数、对比和导出的交互图。**
 
@@ -106,16 +106,16 @@ SpectraFlow 内置多个专业科研数据分析模块，支持多种实验类�
 将以下内容发给支持本地脚本的 Agent 即可。
 
 ```text
-请从 https://github.com/ushdnvnome-afk/spectraflow-skill 安装 SpectraFlow。
+请从 https://github.com/ushdnvnome-afk/spectraflow 安装 SpectraFlow。
 请检查 Node.js 版本是否为 22 或更高，将整个仓库放入当前客户端技能目录下的 spectraflow 文件夹，
 确认入口为 spectraflow/SKILL.md，并检查客户端能否识别该技能。
 ```
 
-WorkBuddy 用户可直接在技能商店搜索 **SpectraFlow**。其他客户端也可[下载通用 ZIP](https://github.com/ushdnvnome-afk/spectraflow-skill/archive/refs/heads/main.zip)，解压后将文件夹改名为 `spectraflow`，放入技能目录。
+WorkBuddy 用户可直接在技能商店搜索 **SpectraFlow**。其他客户端也可[下载通用 ZIP](https://github.com/ushdnvnome-afk/spectraflow/archive/refs/heads/main.zip)，解压后将文件夹改名为 `spectraflow`，放入技能目录。
 
 ---
 
-**离线 HTML 含有实验数据，分享前请检查文件内容。** SpectraFlow 脚本和预览本身不会上传数据，AI 客户端如何处理文件取决于其服务和设置。向 [Issues](https://github.com/ushdnvnome-afk/spectraflow-skill/issues) 反馈问题时，请使用脱敏或合成样例。
+**离线 HTML 含有实验数据，分享前请检查文件内容。** SpectraFlow 脚本和预览本身不会上传数据，AI 客户端如何处理文件取决于其服务和设置。向 [Issues](https://github.com/ushdnvnome-afk/spectraflow/issues) 反馈问题时，请使用脱敏或合成样例。
 
 [更新记录](CHANGELOG.md) · [使用许可](LICENSE) · [第三方组件许可](THIRD-PARTY-NOTICES.txt)
 
@@ -123,7 +123,7 @@ WorkBuddy 用户可直接在技能商店搜索 **SpectraFlow**。其他客户端
 
 ## English
 
-[**SpectraFlow website**](https://www.spectraflow.cn/) · [Supported data and formats](#supported-data-and-formats) · [Quick install](#quick-install) · [Report an issue](https://github.com/ushdnvnome-afk/spectraflow-skill/issues) · [简体中文](#spectraflow-skill)
+[**SpectraFlow website**](https://www.spectraflow.cn/) · [Supported data and formats](#supported-data-and-formats) · [Quick install](#quick-install) · [Report an issue](https://github.com/ushdnvnome-afk/spectraflow/issues) · [简体中文](#spectraflow-skill)
 
 **Turn an instrument file into an interactive plot with a single prompt. Read values, compare samples, and export the data.**
 
@@ -227,7 +227,7 @@ Send the following request to an AI agent that can run local scripts.
 
 ```text
 Install SpectraFlow from the following repository.
-https://github.com/ushdnvnome-afk/spectraflow-skill
+https://github.com/ushdnvnome-afk/spectraflow
 
 Check that Node.js 22 or later is available. Place the entire repository
 in a folder named spectraflow inside this client's skills directory.
@@ -235,10 +235,10 @@ Verify that the entry point is spectraflow/SKILL.md and that the client
 can discover the skill.
 ```
 
-In WorkBuddy, search for **SpectraFlow** in the skill store. For other clients, you can also [download the ZIP](https://github.com/ushdnvnome-afk/spectraflow-skill/archive/refs/heads/main.zip), extract it, rename the extracted folder to `spectraflow`, and place it in the client’s skills directory.
+In WorkBuddy, search for **SpectraFlow** in the skill store. For other clients, you can also [download the ZIP](https://github.com/ushdnvnome-afk/spectraflow/archive/refs/heads/main.zip), extract it, rename the extracted folder to `spectraflow`, and place it in the client’s skills directory.
 
 ---
 
-**The offline HTML file contains experimental data. Review its contents before sharing it.** SpectraFlow’s scripts and previews do not upload data. How your AI client handles files depends on the service and your settings. When reporting a problem in [GitHub Issues](https://github.com/ushdnvnome-afk/spectraflow-skill/issues), use anonymized or synthetic examples.
+**The offline HTML file contains experimental data. Review its contents before sharing it.** SpectraFlow’s scripts and previews do not upload data. How your AI client handles files depends on the service and your settings. When reporting a problem in [GitHub Issues](https://github.com/ushdnvnome-afk/spectraflow/issues), use anonymized or synthetic examples.
 
 [Changelog](CHANGELOG.md) · [License](LICENSE) · [Third-party notices](THIRD-PARTY-NOTICES.txt)
